@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _REPO_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     # Required infrastructure connections (fail fast if absent)
     database_url: str = Field(min_length=1)
     redis_url: str = Field(min_length=1)
+
+    # Authentication & session cookies
+    session_secret: str = Field(min_length=16)
+    session_ttl_days: int = Field(default=14, ge=1, le=90)
+    cookie_secure: bool = False
 
     # Storage configuration (used by health check and Storage backend)
     storage_backend: Literal["local", "s3"] = "local"
@@ -63,6 +68,12 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @model_validator(mode="after")
+    def _validate_production_secrets(self) -> Settings:
+        if self.app_env == "production" and "change-me" in self.session_secret.lower():
+            raise ValueError("SESSION_SECRET must be replaced with a secure secret in production")
+        return self
 
     @property
     def is_production(self) -> bool:

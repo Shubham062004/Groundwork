@@ -8,10 +8,10 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 - [x] 3. `feat(api): FastAPI app factory with settings, structured logging, request IDs, error handling and health check` (`5f8e214`)
 - [x] 4. `feat(api): async SQLAlchemy setup, base models and Alembic baseline migration` (`0298705`)
 - [x] 5. `feat(web): Vite React TS scaffold with Tailwind, shadcn/ui, design tokens, fonts and theme switching` (`e5791d2`)
-- [x] 6. `feat(web): app shell with router, responsive sidebar/bottom nav, layouts, API client and query provider`
+- [x] 6. `feat(web): app shell with router, responsive sidebar/bottom nav, layouts, API client and query provider` (`7c1cf5d`)
 
 ## Phase 1: Accounts
-- [ ] 7. `feat(api): users and sessions with Argon2id, cookie sessions, CSRF and auth routes`
+- [x] 7. `feat(api): users and sessions with Argon2id, cookie sessions, CSRF and auth routes`
 - [ ] 8. `feat(api): Redis-backed rate limiting for auth and expensive endpoints`
 - [ ] 9. `feat(api): password reset flow with email sender abstraction`
 - [ ] 10. `feat(web): login, register, forgot/reset password pages and protected routes`

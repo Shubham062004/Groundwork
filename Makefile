@@ -85,6 +85,7 @@ gen-types: ## Generate TypeScript OpenAPI types from FastAPI schema
 	@if [ -f apps/api/pyproject.toml ] && [ -f apps/web/package.json ]; then \
 		DATABASE_URL="$${DATABASE_URL:-postgresql+asyncpg://groundwork:groundwork@localhost:5432/groundwork}" \
 		REDIS_URL="$${REDIS_URL:-redis://localhost:6379/0}" \
+		SESSION_SECRET="$${SESSION_SECRET:-dev-session-secret-change-me-in-production-32bytes}" \
 		uv run --directory apps/api python -c "import json; from app.main import create_app; print(json.dumps(create_app().openapi()))" > apps/web/openapi.json; \
 		pnpm --dir apps/web gen:types; \
 		rm -f apps/web/openapi.json; \
