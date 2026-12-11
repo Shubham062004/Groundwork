@@ -15,6 +15,7 @@ import { ResetPasswordPage } from "@/features/auth/pages/ResetPasswordPage";
 import { setUnauthorizedHandler } from "@/lib/api-client";
 
 const LazySectionPending = lazy(() => import("@/app/pages/SectionPendingPage"));
+const LazyDocumentsPage = lazy(() => import("@/features/documents/pages/DocumentsPage"));
 
 function UnauthorizedRedirectBridge() {
   const navigate = useNavigate();
@@ -73,7 +74,11 @@ export function AppRouter() {
             />
             <Route
               path="/documents"
-              element={<LazyFallback title="Documents" description="Uploaded PDF library" />}
+              element={
+                <Suspense fallback={<RouteLoading />}>
+                  <LazyDocumentsPage />
+                </Suspense>
+              }
             />
             <Route
               path="/documents/:id"

@@ -48,3 +48,80 @@ export interface SessionInfoResponse {
   created_at: string;
   is_current: boolean;
 }
+
+export interface ProcessingJobResponse {
+  id: string;
+  document_id: string;
+  kind: string;
+  status: string;
+  stage: string;
+  progress: number;
+  attempts: number;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+  metrics_json: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DocumentResponse {
+  id: string;
+  title: string;
+  original_filename: string;
+  size_bytes: number;
+  page_count: number;
+  status: "uploaded" | "processing" | "ready" | "failed";
+  error_code: string | null;
+  error_message: string | null;
+  ocr_page_count: number;
+  ocr_warning: string | null;
+  created_at: string;
+  updated_at: string;
+  latest_job: ProcessingJobResponse | null;
+}
+
+export interface DocumentDetailResponse extends DocumentResponse {
+  chunk_count: number;
+  topic_count: number;
+  jobs: ProcessingJobResponse[];
+}
+
+export interface DocumentStatusResponse {
+  id: string;
+  status: "uploaded" | "processing" | "ready" | "failed";
+  page_count: number;
+  ocr_page_count: number;
+  ocr_warning: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  latest_job: ProcessingJobResponse | null;
+}
+
+export interface DocumentListResponse {
+  items: DocumentResponse[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
+export interface DocumentPageResponse {
+  document_id: string;
+  page_number: number;
+  text: string;
+  extraction_method: "native" | "ocr";
+  ocr_confidence: number | null;
+  char_count: number;
+}
+
+export interface TopicResponse {
+  id: string;
+  document_id: string;
+  parent_id: string | null;
+  name: string;
+  slug: string;
+  order_index: number;
+  source: "auto" | "user";
+  chunk_count: number;
+  created_at: string;
+  updated_at: string;
+}

@@ -24,8 +24,8 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 - [x] 15. `feat(rag): text normalization and page-aware chunking` (`561b306`)
 - [x] 16. `feat(rag): embedding service and pgvector + full-text indexing` (`1a3ba48`)
 - [x] 17. `feat(rag): automatic topic outline extraction and chunk-topic assignment` (`38489f5`)
-- [x] 18. `feat(api): document list, detail, status, file streaming, retry, rename and delete`
-- [ ] 19. `feat(web): upload zone, live processing stepper and document library`
+- [x] 18. `feat(api): document list, detail, status, file streaming, retry, rename and delete` (`bc2013d`)
+- [x] 19. `feat(web): upload zone, live processing stepper and document library`
 - [ ] 20. `feat(web): document detail page with metadata, warnings, timeline and topic editor`
 
 ## Phase 3: Learn mode
