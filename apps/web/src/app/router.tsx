@@ -21,6 +21,7 @@ const LazyChatPage = lazy(() => import("@/features/chat/pages/ChatPage"));
 const LazyExamsPage = lazy(() => import("@/features/exams/pages/ExamsPage"));
 const LazyExamNewPage = lazy(() => import("@/features/exams/pages/ExamNewPage"));
 const LazyExamDetailPage = lazy(() => import("@/features/exams/pages/ExamDetailPage"));
+const LazyAttemptPage = lazy(() => import("@/features/attempts/pages/AttemptPage"));
 
 function UnauthorizedRedirectBridge() {
   const navigate = useNavigate();
@@ -67,7 +68,11 @@ export function AppRouter() {
           <Route element={<FocusLayout />}>
             <Route
               path="/attempts/:id"
-              element={<LazyFallback title="Exam attempt" description="Distraction-free exam" />}
+              element={
+                <Suspense fallback={<RouteLoading />}>
+                  <LazyAttemptPage />
+                </Suspense>
+              }
             />
           </Route>
 

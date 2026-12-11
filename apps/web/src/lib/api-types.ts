@@ -199,6 +199,102 @@ export interface ExamListResponse {
   has_more: boolean;
 }
 
+export interface AttemptAnswerStateResponse {
+  question_id: string;
+  selected_key: string | null;
+  flagged: boolean;
+  time_spent_ms: number;
+  answered_at: string | null;
+}
+
+export interface AttemptDetailResponse {
+  id: string;
+  exam_id: string;
+  exam_title: string;
+  exam_mode: string;
+  status: "in_progress" | "submitted" | "expired";
+  started_at: string;
+  deadline_at: string | null;
+  submitted_at: string | null;
+  server_now: string;
+  remaining_seconds: number | null;
+  score: number | null;
+  max_score: number;
+  questions: ExamQuestionPublicResponse[];
+  answers: AttemptAnswerStateResponse[];
+}
+
+export interface AttemptSummaryResponse {
+  id: string;
+  exam_id: string;
+  status: "in_progress" | "submitted" | "expired";
+  started_at: string;
+  deadline_at: string | null;
+  submitted_at: string | null;
+  score: number | null;
+  max_score: number;
+}
+
+export interface AttemptQuestionResultResponse {
+  id: string;
+  position: number;
+  prompt: string;
+  options: QuestionOption[];
+  difficulty: string;
+  topic_id: string | null;
+  topic_name: string | null;
+  marks: number;
+  selected_key: string | null;
+  correct_key: string;
+  is_correct: boolean;
+  marks_awarded: number;
+  flagged: boolean;
+  time_spent_ms: number;
+  explanation: string;
+  sources: QuestionSourceResponse[];
+}
+
+export interface TopicBreakdownItem {
+  topic_id: string | null;
+  topic_name: string;
+  total_questions: number;
+  correct_count: number;
+  accuracy: number;
+  score: number;
+  max_score: number;
+}
+
+export interface PreviousAttemptComparison {
+  previous_attempt_id: string;
+  previous_score: number;
+  previous_max_score: number;
+  previous_percentage: number;
+  percentage_delta: number;
+  submitted_at: string;
+}
+
+export interface AttemptResultResponse {
+  id: string;
+  exam_id: string;
+  exam_title: string;
+  exam_mode: string;
+  status: string;
+  started_at: string;
+  submitted_at: string;
+  time_taken_seconds: number;
+  score: number;
+  max_score: number;
+  percentage: number;
+  correct_count: number;
+  incorrect_count: number;
+  unanswered_count: number;
+  total_questions: number;
+  scoring_note: string;
+  questions: AttemptQuestionResultResponse[];
+  topic_breakdown: TopicBreakdownItem[];
+  previous_attempt: PreviousAttemptComparison | null;
+}
+
 export interface DocumentResponse {
   id: string;
   title: string;
@@ -392,4 +488,100 @@ export interface ExamListResponse {
   items: ExamResponse[];
   next_cursor: string | null;
   has_more: boolean;
+}
+
+export interface AttemptAnswerStateResponse {
+  question_id: string;
+  selected_key: string | null;
+  flagged: boolean;
+  time_spent_ms: number;
+  answered_at: string | null;
+}
+
+export interface AttemptDetailResponse {
+  id: string;
+  exam_id: string;
+  exam_title: string;
+  exam_mode: string;
+  status: "in_progress" | "submitted" | "expired";
+  started_at: string;
+  deadline_at: string | null;
+  submitted_at: string | null;
+  server_now: string;
+  remaining_seconds: number | null;
+  score: number | null;
+  max_score: number;
+  questions: ExamQuestionPublicResponse[];
+  answers: AttemptAnswerStateResponse[];
+}
+
+export interface AttemptSummaryResponse {
+  id: string;
+  exam_id: string;
+  status: "in_progress" | "submitted" | "expired";
+  started_at: string;
+  deadline_at: string | null;
+  submitted_at: string | null;
+  score: number | null;
+  max_score: number;
+}
+
+export interface AttemptQuestionResultResponse {
+  id: string;
+  position: number;
+  prompt: string;
+  options: QuestionOption[];
+  difficulty: string;
+  topic_id: string | null;
+  topic_name: string | null;
+  marks: number;
+  selected_key: string | null;
+  correct_key: string;
+  is_correct: boolean;
+  marks_awarded: number;
+  flagged: boolean;
+  time_spent_ms: number;
+  explanation: string;
+  sources: QuestionSourceResponse[];
+}
+
+export interface TopicBreakdownItem {
+  topic_id: string | null;
+  topic_name: string;
+  total_questions: number;
+  correct_count: number;
+  accuracy: number;
+  score: number;
+  max_score: number;
+}
+
+export interface PreviousAttemptComparison {
+  previous_attempt_id: string;
+  previous_score: number;
+  previous_max_score: number;
+  previous_percentage: number;
+  percentage_delta: number;
+  submitted_at: string;
+}
+
+export interface AttemptResultResponse {
+  id: string;
+  exam_id: string;
+  exam_title: string;
+  exam_mode: string;
+  status: string;
+  started_at: string;
+  submitted_at: string;
+  time_taken_seconds: number;
+  score: number;
+  max_score: number;
+  percentage: number;
+  correct_count: number;
+  incorrect_count: number;
+  unanswered_count: number;
+  total_questions: number;
+  scoring_note: string;
+  questions: AttemptQuestionResultResponse[];
+  topic_breakdown: TopicBreakdownItem[];
+  previous_attempt: PreviousAttemptComparison | null;
 }

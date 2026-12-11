@@ -3,12 +3,13 @@ import {
   BookOpen,
   CheckCircle2,
   Lock,
+  Play,
   RefreshCw,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ErrorState } from "@/components/common/ErrorState";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -20,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { useExamAttemptsQuery, useStartAttemptMutation } from "@/features/attempts/api";
 import {
   useExamDetailQuery,
   useExamStatusPolling,
@@ -28,14 +30,18 @@ import {
   useRemoveExamQuestionMutation,
 } from "@/features/exams/api";
 import type { ExamQuestionPublicResponse } from "@/lib/api-types";
+import { formatDateTime } from "@/lib/formatters";
 
 export function ExamDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const examQuery = useExamDetailQuery(id);
   const statusPoll = useExamStatusPolling(examQuery.data);
   const removeMutation = useRemoveExamQuestionMutation(id ?? "");
   const regenerateMutation = useRegenerateExamQuestionMutation(id ?? "");
   const publishMutation = usePublishExamMutation(id ?? "");
+  const startAttemptMutation = useStartAttemptMutation();
+  const attemptsQuery = useExamAttemptsQuery(id, examQuery.data?.status === "published");
 
   const [activeSource, setActiveSource] = useState<SourceViewerTarget | null>(null);
   const [regeneratingQid, setRegeneratingQid] = useState<string | null>(null);
@@ -99,12 +105,49 @@ export function ExamDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={liveStatus} />
             {liveStatus === "draft" ? (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => publishMutation.mutate()}
+                  disabled={publishMutation.isPending || exam.questions.length === 0}
+                >
+                  <Lock className="h-4 w-4" />
+                  {publishMutation.isPending ? "Publishing..." : "Publish"}
+                </Button>
+                <Button
+                  onClick={() =>
+                    publishMutation.mutate(undefined, {
+                      onSuccess: (published) => {
+                        startAttemptMutation.mutate(published.id, {
+                          onSuccess: (attempt) => navigate(`/attempts/${attempt.id}`),
+                        });
+                      },
+                    })
+                  }
+                  disabled={
+                    publishMutation.isPending ||
+                    startAttemptMutation.isPending ||
+                    exam.questions.length === 0
+                  }
+                >
+                  <Play className="h-4 w-4" />
+                  Publish & Start
+                </Button>
+              </>
+            ) : null}
+            {liveStatus === "published" ? (
               <Button
-                onClick={() => publishMutation.mutate()}
-                disabled={publishMutation.isPending || exam.questions.length === 0}
+                onClick={() =>
+                  startAttemptMutation.mutate(exam.id, {
+                    onSuccess: (attempt) => navigate(`/attempts/${attempt.id}`),
+                  })
+                }
+                disabled={startAttemptMutation.isPending}
               >
-                <Lock className="h-4 w-4" />
-                {publishMutation.isPending ? "Publishing..." : "Publish exam"}
+                <Play className="h-4 w-4" />
+                {attemptsQuery.data?.some((a) => a.status === "in_progress")
+                  ? "Resume attempt"
+                  : "Start attempt"}
               </Button>
             ) : null}
           </div>
@@ -149,6 +192,45 @@ export function ExamDetailPage() {
             </span>
           </div>
         </Alert>
+      ) : null}
+
+      {attemptsQuery.data && attemptsQuery.data.length > 0 ? (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle>Attempt History</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {attemptsQuery.data.map((att) => (
+              <div
+                key={att.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border p-3 text-sm"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={att.status} />
+                  <span className="font-numeric text-xs text-muted-foreground">
+                    Started {formatDateTime(att.started_at)}
+                  </span>
+                  {att.score !== null ? (
+                    <Badge variant="neutral" className="font-numeric">
+                      Score: {att.score}/{att.max_score}
+                    </Badge>
+                  ) : null}
+                </div>
+                <Button asChild size="sm" variant="outline">
+                  <Link
+                    to={
+                      att.status === "in_progress"
+                        ? `/attempts/${att.id}`
+                        : `/attempts/${att.id}/result`
+                    }
+                  >
+                    {att.status === "in_progress" ? "Resume" : "View result"}
+                  </Link>
+                </Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
       ) : null}
 
       {/* Generation Report */}
