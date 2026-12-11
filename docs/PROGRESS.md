@@ -11,8 +11,8 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 - [x] 6. `feat(web): app shell with router, responsive sidebar/bottom nav, layouts, API client and query provider` (`7c1cf5d`)
 
 ## Phase 1: Accounts
-- [x] 7. `feat(api): users and sessions with Argon2id, cookie sessions, CSRF and auth routes`
-- [ ] 8. `feat(api): Redis-backed rate limiting for auth and expensive endpoints`
+- [x] 7. `feat(api): users and sessions with Argon2id, cookie sessions, CSRF and auth routes` (`c9d8b05`)
+- [x] 8. `feat(api): Redis-backed rate limiting for auth and expensive endpoints`
 - [ ] 9. `feat(api): password reset flow with email sender abstraction`
 - [ ] 10. `feat(web): login, register, forgot/reset password pages and protected routes`
 

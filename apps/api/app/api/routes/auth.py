@@ -5,6 +5,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.deps import AuthContext, get_auth_context, get_client_ip, get_db, require_csrf
+from app.core.rate_limit import (
+    REGISTER_RATE_LIMIT,
+    enforce_login_rate_limit,
+    rate_limit_by_ip,
+)
 from app.core.security import (
     CSRF_COOKIE_NAME,
     SESSION_COOKIE_NAME,
@@ -80,7 +85,12 @@ async def get_csrf_token_endpoint(
     return CsrfResponse(csrf_token=token)
 
 
-@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=AuthResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_by_ip(REGISTER_RATE_LIMIT))],
+)
 async def register(
     payload: RegisterRequest,
     request: Request,
@@ -110,6 +120,7 @@ async def login(
     settings: Settings = Depends(get_settings),
 ) -> AuthResponse:
     """Authenticate an existing account and set session + CSRF cookies."""
+    await enforce_login_rate_limit(request, payload.email)
     service = AuthService(db, settings)
     user, raw_token = await service.login(
         email=payload.email,
