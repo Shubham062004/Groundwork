@@ -31,8 +31,8 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 ## Phase 3: Learn mode
 - [x] 21. `feat(llm): provider abstraction with Anthropic, OpenAI and Ollama adapters and usage tracking` (`bde6faf`)
 - [x] 22. `feat(rag): hybrid retrieval with ownership filters, RRF and evidence threshold` (`a4a821e`)
-- [x] 23. `feat(api): chat sessions with streamed grounded answers and validated citations`
-- [ ] 24. `feat(web): source viewer drawer/sheet with PDF page jump and excerpt highlight`
+- [x] 23. `feat(api): chat sessions with streamed grounded answers and validated citations` (`26410ac`)
+- [x] 24. `feat(web): source viewer drawer/sheet with PDF page jump and excerpt highlight`
 - [ ] 25. `feat(web): chat interface with streaming, citation chips, scope selector and evidence states`
 - [ ] 26. `feat(web): home workspace combining upload, document status and learning actions`
 
