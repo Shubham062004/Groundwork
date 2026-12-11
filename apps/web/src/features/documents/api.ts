@@ -197,3 +197,43 @@ export function useDeleteDocumentMutation() {
     },
   });
 }
+
+export function useRenameTopicMutation(documentId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<TopicResponse, ApiError, { topicId: string; name: string }>({
+    mutationFn: ({ topicId, name }) =>
+      api.patch<TopicResponse>(`/api/v1/topics/${topicId}`, { name }),
+    onSuccess: () => {
+      toast.success("Topic renamed");
+      void queryClient.invalidateQueries({ queryKey: documentKeys.topics(documentId) });
+    },
+  });
+}
+
+export function useMergeTopicsMutation(documentId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<
+    TopicResponse,
+    ApiError,
+    { target_topic_id: string; source_topic_ids: string[] }
+  >({
+    mutationFn: (payload) => api.post<TopicResponse>("/api/v1/topics/merge", payload),
+    onSuccess: () => {
+      toast.success("Topics merged");
+      void queryClient.invalidateQueries({ queryKey: documentKeys.topics(documentId) });
+      void queryClient.invalidateQueries({ queryKey: documentKeys.detail(documentId) });
+    },
+  });
+}
+
+export function useDeleteTopicMutation(documentId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string>({
+    mutationFn: (topicId) => api.delete<void>(`/api/v1/topics/${topicId}`),
+    onSuccess: () => {
+      toast.success("Topic deleted");
+      void queryClient.invalidateQueries({ queryKey: documentKeys.topics(documentId) });
+      void queryClient.invalidateQueries({ queryKey: documentKeys.detail(documentId) });
+    },
+  });
+}

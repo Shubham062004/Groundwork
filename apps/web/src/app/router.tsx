@@ -16,6 +16,7 @@ import { setUnauthorizedHandler } from "@/lib/api-client";
 
 const LazySectionPending = lazy(() => import("@/app/pages/SectionPendingPage"));
 const LazyDocumentsPage = lazy(() => import("@/features/documents/pages/DocumentsPage"));
+const LazyDocumentDetailPage = lazy(() => import("@/features/documents/pages/DocumentDetailPage"));
 
 function UnauthorizedRedirectBridge() {
   const navigate = useNavigate();
@@ -83,7 +84,9 @@ export function AppRouter() {
             <Route
               path="/documents/:id"
               element={
-                <LazyFallback title="Document detail" description="Pages, warnings, and topics" />
+                <Suspense fallback={<RouteLoading />}>
+                  <LazyDocumentDetailPage />
+                </Suspense>
               }
             />
             <Route
