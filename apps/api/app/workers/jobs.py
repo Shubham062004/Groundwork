@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+import asyncio
+import shutil
+import tempfile
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+import fitz
+from sqlalchemy import select
+
+from app.api.routes.health import WORKER_HEARTBEAT_KEY
+from app.core.config import get_settings
+from app.core.logging import get_logger
+from app.db.session import session_scope
+from app.models.document import Document
+from app.repositories.processing_job_repository import ProcessingJobRepository
+from app.storage import get_storage
+
+logger = get_logger(__name__)
+
+_HEARTBEAT_TTL_SECONDS = 180
+
+
+async def record_worker_heartbeat(ctx: dict[str, Any]) -> None:
+    """Write the current worker epoch timestamp to Redis for /api/v1/health."""
+    redis = ctx.get("redis")
+    if redis is not None:
+        await redis.set(WORKER_HEARTBEAT_KEY, str(time.time()), ex=_HEARTBEAT_TTL_SECONDS)
+
+
+async def heartbeat(ctx: dict[str, Any]) -> None:
+    """Periodic cron job refreshing the worker heartbeat key."""
+    await record_worker_heartbeat(ctx)
+
+
+async def _set_job_stage(
+    job_id: uuid.UUID,
+    *,
+    stage: str,
+    progress: int,
+    metrics: dict[str, Any],
+) -> None:
+    async with session_scope() as session:
+        repo = ProcessingJobRepository(session)
+        job = await repo.get_by_id(job_id)
+        if job is not None:
+            await repo.update_stage(job, stage=stage, progress=progress, metrics_json=metrics)
+
+
+async def process_document(
+    ctx: dict[str, Any],
+    document_id_str: str,
+    job_id_str: str,
+) -> dict[str, Any]:
+    """Run staged ingestion for an uploaded PDF document."""
+    await record_worker_heartbeat(ctx)
+    settings = get_settings()
+    storage = get_storage(settings)
+    document_id = uuid.UUID(document_id_str)
+    job_id = uuid.UUID(job_id_str)
+
+    stage_seconds: dict[str, float] = {}
+    metrics: dict[str, Any] = {"stage_seconds": stage_seconds}
+
+    async with session_scope() as session:
+        doc_res = await session.execute(select(Document).where(Document.id == document_id))
+        doc = doc_res.scalar_one_or_none()
+        if doc is None or doc.deleted_at is not None:
+            logger.info("process_document_skipped_missing", document_id=document_id_str)
+            return {"status": "skipped"}
+
+        job_repo = ProcessingJobRepository(session)
+        job = await job_repo.get_by_id(job_id)
+        if job is None:
+            return {"status": "missing_job"}
+
+        doc.status = "processing"
+        doc.error_code = None
+        doc.error_message = None
+        await job_repo.mark_running(job)
+        storage_key = doc.storage_key
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="gw_ingest_"))
+    tmp_path = tmp_dir / "document.pdf"
+
+    try:
+        t0 = time.perf_counter()
+        await _set_job_stage(job_id, stage="validating", progress=10, metrics=metrics)
+        await storage.download_to_path(storage_key, tmp_path)
+
+        def _validate_pdf_file() -> int:
+            with fitz.open(str(tmp_path)) as pdf:
+                if pdf.is_encrypted or pdf.needs_pass:
+                    raise ValueError("PDF is encrypted")
+                return int(pdf.page_count)
+
+        page_count = await asyncio.to_thread(_validate_pdf_file)
+        stage_seconds["validating"] = round(time.perf_counter() - t0, 3)
+        metrics["pages"] = page_count
+
+        async with session_scope() as session:
+            doc_res = await session.execute(select(Document).where(Document.id == document_id))
+            doc = doc_res.scalar_one_or_none()
+            job_repo = ProcessingJobRepository(session)
+            job = await job_repo.get_by_id(job_id)
+            if doc is not None:
+                doc.page_count = page_count
+                doc.status = "ready"
+            if job is not None:
+                await job_repo.mark_completed(job, metrics_json=metrics)
+
+        logger.info("process_document_completed", document_id=document_id_str, pages=page_count)
+        return {"status": "completed", "metrics": metrics}
+    except Exception as exc:
+        logger.exception("process_document_failed", document_id=document_id_str, exc_type=type(exc).__name__)
+        async with session_scope() as session:
+            doc_res = await session.execute(select(Document).where(Document.id == document_id))
+            doc = doc_res.scalar_one_or_none()
+            job_repo = ProcessingJobRepository(session)
+            job = await job_repo.get_by_id(job_id)
+            if doc is not None:
+                doc.status = "failed"
+                doc.error_code = "INGESTION_FAILED"
+                doc.error_message = str(exc)[:500] or "Document processing failed"
+            if job is not None:
+                await job_repo.mark_failed(
+                    job,
+                    error=str(exc)[:1000] or type(exc).__name__,
+                    metrics_json=metrics,
+                )
+        raise
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)

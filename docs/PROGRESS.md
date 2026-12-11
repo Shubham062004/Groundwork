@@ -18,8 +18,8 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 
 ## Phase 2: Documents and ingestion
 - [x] 11. `feat(api): storage abstraction with local and S3-compatible backends` (`00f84e9`)
-- [x] 12. `feat(api): secure streaming PDF upload with validation and duplicate detection`
-- [ ] 13. `feat(worker): arq worker, processing job model and stage/progress tracking`
+- [x] 12. `feat(api): secure streaming PDF upload with validation and duplicate detection` (`5d8696e`)
+- [x] 13. `feat(worker): arq worker, processing job model and stage/progress tracking`
 - [ ] 14. `feat(rag): page-level PyMuPDF extraction with Tesseract OCR fallback`
 - [ ] 15. `feat(rag): text normalization and page-aware chunking`
 - [ ] 16. `feat(rag): embedding service and pgvector + full-text indexing`

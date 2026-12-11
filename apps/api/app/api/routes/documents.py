@@ -7,7 +7,7 @@ from app.core.config import Settings, get_settings
 from app.core.deps import get_current_user, get_db, require_csrf
 from app.core.rate_limit import UPLOAD_RATE_LIMIT, rate_limit_by_user
 from app.models.user import User
-from app.schemas.document import DocumentResponse
+from app.schemas.document import DocumentResponse, ProcessingJobResponse
 from app.services.document_service import DocumentService
 from app.storage import get_storage
 
@@ -33,5 +33,7 @@ async def upload_document(
     """Upload, validate, and store a study PDF for background ingestion."""
     storage = get_storage(settings)
     service = DocumentService(db, settings, storage)
-    document = await service.upload_pdf(user_id=user.id, upload=file, title=title)
-    return DocumentResponse.model_validate(document)
+    document, job = await service.upload_pdf(user_id=user.id, upload=file, title=title)
+    payload = DocumentResponse.model_validate(document)
+    payload.latest_job = ProcessingJobResponse.model_validate(job)
+    return payload

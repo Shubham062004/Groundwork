@@ -16,9 +16,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.errors import AppError, BadRequestError, ConflictError
 from app.core.ids import uuid7
+from app.core.logging import get_logger
 from app.models.document import Document
+from app.models.processing_job import ProcessingJob
 from app.repositories.document_repository import DocumentRepository
+from app.repositories.processing_job_repository import ProcessingJobRepository
 from app.storage import Storage
+from app.workers.queue import enqueue_job
+
+logger = get_logger(__name__)
 
 _ALLOWED_MIME_TYPES = frozenset(
     {
@@ -86,6 +92,7 @@ class DocumentService:
         self.settings = settings
         self.storage = storage
         self.documents = DocumentRepository(session)
+        self.jobs = ProcessingJobRepository(session)
 
     async def upload_pdf(
         self,
@@ -93,7 +100,7 @@ class DocumentService:
         user_id: uuid.UUID,
         upload: UploadFile,
         title: str | None = None,
-    ) -> Document:
+    ) -> tuple[Document, ProcessingJob]:
         """Stream, validate, deduplicate, and store an uploaded PDF."""
         filename = _sanitize_filename(upload.filename)
         if Path(filename).suffix.lower() != ".pdf":
@@ -183,9 +190,15 @@ class DocumentService:
                     page_count=page_count,
                     status="uploaded",
                 )
+                job = await self.jobs.create(
+                    document_id=document.id,
+                    kind="ingest",
+                    stage="validating",
+                    progress=0,
+                )
                 await self.db.commit()
                 await self.db.refresh(document)
-                return document
+                await self.db.refresh(job)
             except IntegrityError as exc:
                 await self.db.rollback()
                 await self.storage.delete(storage_key)
@@ -200,6 +213,24 @@ class DocumentService:
                         details={"existing_document_id": str(race_existing.id)},
                     ) from exc
                 raise
+
+            try:
+                await enqueue_job("process_document", str(document.id), str(job.id))
+            except Exception as exc:
+                logger.error(
+                    "enqueue_process_document_failed",
+                    document_id=str(document.id),
+                    exc_type=type(exc).__name__,
+                )
+                document.status = "failed"
+                document.error_code = "QUEUE_UNAVAILABLE"
+                document.error_message = "Background processing queue is unavailable. Please retry."
+                await self.jobs.mark_failed(job, error="Failed to enqueue background job")
+                await self.db.commit()
+                await self.db.refresh(document)
+                await self.db.refresh(job)
+
+            return document, job
         finally:
             tmp_path.unlink(missing_ok=True)
             await upload.close()
