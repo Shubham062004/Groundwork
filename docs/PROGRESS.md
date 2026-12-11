@@ -44,10 +44,10 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 - [x] 31. `feat(api): attempts with server-authoritative timer, autosave and expiry handling` (`52c50b4`)
 - [x] 32. `feat(api): deterministic scoring and result endpoint with source snapshots` (`522f594`)
 - [x] 33. `feat(web): distraction-free exam attempt with palette, timer, autosave and keyboard shortcuts` (`f14ff4e`)
-- [x] 34. `feat(web): result review with answer explanations, source viewer and topic breakdown`
+- [x] 34. `feat(web): result review with answer explanations, source viewer and topic breakdown` (`b1ce861`)
 
 ## Phase 5: Adaptive learning
-- [ ] 35. `feat(api): topic mastery computation and progress endpoints`
+- [x] 35. `feat(api): topic mastery computation and progress endpoints`
 - [ ] 36. `feat(api): evidence-based recommendations and targeted practice exam generation`
 - [ ] 37. `feat(web): progress page with mastery cards, trends and topic evidence detail`
 - [ ] 38. `feat(web): dashboard with continue-learning, next step and recent activity`

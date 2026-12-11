@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import BadRequestError, ConflictError, NotFoundError
+from app.core.logging import get_logger
 from app.models.attempt_answer import AttemptAnswer
 from app.models.exam import Exam
 from app.models.exam_attempt import ExamAttempt
@@ -23,6 +24,9 @@ from app.schemas.attempt import (
     UpsertAnswerRequest,
 )
 from app.schemas.exam import ExamQuestionPublicResponse, QuestionOption, QuestionSourceResponse
+from app.workers.queue import enqueue_job
+
+logger = get_logger(__name__)
 
 DEADLINE_GRACE_SECONDS = 10
 SCORING_METHOD_NOTE = "Scored automatically against a verified answer key"
@@ -386,6 +390,14 @@ class AttemptService:
                     finalized_at=now,
                 )
             await self.db.commit()
+            try:
+                await enqueue_job("recompute_user_mastery", str(user_id), str(attempt.id))
+            except Exception as exc:
+                logger.warning(
+                    "enqueue_recompute_mastery_failed",
+                    user_id=str(user_id),
+                    exc_type=type(exc).__name__,
+                )
 
         return await self.get_attempt_result(attempt_id=attempt_id, user_id=user_id)
 

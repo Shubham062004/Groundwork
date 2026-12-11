@@ -13,6 +13,7 @@ from app.workers.jobs import (
     generate_exam,
     heartbeat,
     process_document,
+    recompute_user_mastery,
     record_worker_heartbeat,
 )
 from app.workers.queue import get_arq_redis_settings
@@ -37,7 +38,7 @@ async def on_shutdown(_ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     """arq WorkerSettings entrypoint referenced by `arq app.workers.settings.WorkerSettings`."""
 
-    functions = [process_document, delete_document_assets, generate_exam]
+    functions = [process_document, delete_document_assets, generate_exam, recompute_user_mastery]
     cron_jobs = [
         cron(heartbeat, second={0, 30}),
         cron(finalize_overdue_attempts, second={0}),

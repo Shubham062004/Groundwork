@@ -40,6 +40,7 @@ from app.repositories.exam_repository import ExamRepository
 from app.repositories.processing_job_repository import ProcessingJobRepository
 from app.repositories.topic_repository import TopicRepository
 from app.services.attempt_service import DEADLINE_GRACE_SECONDS, score_attempt_deterministic
+from app.services.mastery import recompute_user_topic_mastery
 from app.storage import get_storage
 
 logger = get_logger(__name__)
@@ -538,3 +539,17 @@ async def finalize_overdue_attempts(ctx: dict[str, Any]) -> int:
     if finalized > 0:
         logger.info("finalize_overdue_attempts_completed", count=finalized)
     return finalized
+
+
+async def recompute_user_mastery(
+    ctx: dict[str, Any],
+    user_id_str: str,
+    attempt_id_str: str | None = None,
+) -> dict[str, Any]:
+    """Background job recomputing topic mastery after attempt submission or expiry."""
+    await record_worker_heartbeat(ctx)
+    user_id = uuid.UUID(user_id_str)
+    _ = attempt_id_str
+    async with session_scope() as session:
+        rows = await recompute_user_topic_mastery(session, user_id=user_id)
+    return {"topics_updated": len(rows)}

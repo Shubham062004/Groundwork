@@ -19,6 +19,7 @@ from app.models.question import Question
 from app.models.question_source import QuestionSource
 from app.models.session import Session
 from app.models.topic import Topic
+from app.models.topic_mastery import TopicMastery
 from app.models.user import User
 
 __all__ = [
@@ -38,5 +39,6 @@ __all__ = [
     "QuestionSource",
     "Session",
     "Topic",
+    "TopicMastery",
     "User",
 ]
