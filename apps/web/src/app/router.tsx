@@ -5,7 +5,7 @@ import { AppLayout } from "@/app/layouts/AppLayout";
 import { AuthLayout } from "@/app/layouts/AuthLayout";
 import { FocusLayout } from "@/app/layouts/FocusLayout";
 import { NotFoundPage } from "@/app/pages/NotFoundPage";
-import { WorkspaceBootstrapPage } from "@/app/pages/WorkspaceBootstrapPage";
+import { WorkspacePage } from "@/app/pages/WorkspacePage";
 import { RouteLoading } from "@/components/common/RouteLoading";
 import { GuestOnlyRoute, ProtectedRoute } from "@/features/auth/components/AuthGuard";
 import { ForgotPasswordPage } from "@/features/auth/pages/ForgotPasswordPage";
@@ -69,7 +69,7 @@ export function AppRouter() {
           </Route>
 
           <Route element={<AppLayout />}>
-            <Route path="/" element={<WorkspaceBootstrapPage />} />
+            <Route path="/" element={<WorkspacePage />} />
             <Route
               path="/dashboard"
               element={<LazyFallback title="Dashboard" description="Overview and next step" />}

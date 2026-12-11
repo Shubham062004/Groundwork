@@ -33,8 +33,8 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 - [x] 22. `feat(rag): hybrid retrieval with ownership filters, RRF and evidence threshold` (`a4a821e`)
 - [x] 23. `feat(api): chat sessions with streamed grounded answers and validated citations` (`26410ac`)
 - [x] 24. `feat(web): source viewer drawer/sheet with PDF page jump and excerpt highlight` (`a0e6a28`)
-- [x] 25. `feat(web): chat interface with streaming, citation chips, scope selector and evidence states`
-- [ ] 26. `feat(web): home workspace combining upload, document status and learning actions`
+- [x] 25. `feat(web): chat interface with streaming, citation chips, scope selector and evidence states` (`31c37ad`)
+- [x] 26. `feat(web): home workspace combining upload, document status and learning actions`
 
 ## Phase 4: Exams
 - [ ] 27. `feat(api): exam and question models with generation job planning`
