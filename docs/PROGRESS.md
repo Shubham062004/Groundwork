@@ -3,8 +3,8 @@
 Checklist matching Section 20 of the build specification. Commit hashes are recorded as each subsequent feature lands (and for #44 in the release commit).
 
 ## Phase 0: Foundation
-- [x] 1. `chore: initialize monorepo with tooling, Makefile, editorconfig and README skeleton`
-- [ ] 2. `chore(infra): add dev docker compose for postgres+pgvector, redis, minio and mailpit`
+- [x] 1. `chore: initialize monorepo with tooling, Makefile, editorconfig and README skeleton` (`d7eb781`)
+- [x] 2. `chore(infra): add dev docker compose for postgres+pgvector, redis, minio and mailpit`
 - [ ] 3. `feat(api): FastAPI app factory with settings, structured logging, request IDs, error handling and health check`
 - [ ] 4. `feat(api): async SQLAlchemy setup, base models and Alembic baseline migration`
 - [ ] 5. `feat(web): Vite React TS scaffold with Tailwind, shadcn/ui, design tokens, fonts and theme switching`
