@@ -295,6 +295,132 @@ export interface AttemptResultResponse {
   previous_attempt: PreviousAttemptComparison | null;
 }
 
+export interface NextStepAction {
+  kind: string;
+  title: string;
+  description: string;
+  cta_label: string;
+  href: string;
+  recommendation_id: string | null;
+}
+
+export interface AttemptTrendPoint {
+  attempt_id: string;
+  exam_id: string;
+  exam_title: string;
+  percentage: number;
+  score: number;
+  max_score: number;
+  submitted_at: string;
+}
+
+export interface RecentDocumentItem {
+  id: string;
+  title: string;
+  status: "uploaded" | "processing" | "ready" | "failed";
+  page_count: number;
+  created_at: string;
+}
+
+export interface RecentExamItem {
+  id: string;
+  title: string;
+  status: "generating" | "draft" | "published" | "failed";
+  mode: "standard" | "practice";
+  question_count: number;
+  created_at: string;
+}
+
+export interface RecentChatItem {
+  id: string;
+  title: string;
+  updated_at: string;
+}
+
+export interface ProgressOverviewResponse {
+  total_documents: number;
+  ready_documents: number;
+  total_exams: number;
+  completed_attempts: number;
+  average_percentage: number | null;
+  topics_strong: number;
+  topics_developing: number;
+  topics_needs_revision: number;
+  topics_not_enough_data: number;
+  next_step: NextStepAction;
+  in_progress_attempt_id: string | null;
+  in_progress_exam_title: string | null;
+  score_trend: AttemptTrendPoint[];
+  recent_documents: RecentDocumentItem[];
+  recent_exams: RecentExamItem[];
+  recent_chats: RecentChatItem[];
+}
+
+export interface TopicMasteryItemResponse {
+  topic_id: string;
+  topic_name: string;
+  document_id: string;
+  document_title: string;
+  alpha: number;
+  beta: number;
+  n_questions: number;
+  n_attempts: number;
+  accuracy: number | null;
+  mastery: number;
+  label: "not_enough_data" | "needs_revision" | "developing" | "strong";
+  trend_direction: "up" | "down" | "flat";
+  trend_delta: number;
+  last_practiced_at: string | null;
+}
+
+export interface TopicMistakeResponse {
+  attempt_id: string;
+  exam_id: string;
+  exam_title: string;
+  question_id: string;
+  prompt: string;
+  selected_key: string | null;
+  correct_key: string;
+  explanation: string;
+  submitted_at: string;
+  sources: QuestionSourceResponse[];
+}
+
+export interface TopicPassagePreview {
+  chunk_id: string;
+  document_id: string;
+  document_title: string;
+  page_start: number;
+  page_end: number;
+  excerpt: string;
+  extraction_method: string;
+}
+
+export interface TopicMasteryDetailResponse extends TopicMasteryItemResponse {
+  recent_mistakes: TopicMistakeResponse[];
+  source_passages: TopicPassagePreview[];
+}
+
+export interface RecommendationResponse {
+  id: string;
+  topic_id: string;
+  topic_name: string;
+  document_id: string;
+  document_title: string;
+  kind: string;
+  status: "active" | "dismissed" | "completed";
+  priority_score: number;
+  mastery: number;
+  n_questions: number;
+  n_attempts: number;
+  mastery_before: number | null;
+  mastery_after: number | null;
+  practice_exam_id: string | null;
+  review_passages: TopicPassagePreview[];
+  created_at: string;
+  updated_at: string;
+}
+
 export interface DocumentResponse {
   id: string;
   title: string;
@@ -584,4 +710,130 @@ export interface AttemptResultResponse {
   questions: AttemptQuestionResultResponse[];
   topic_breakdown: TopicBreakdownItem[];
   previous_attempt: PreviousAttemptComparison | null;
+}
+
+export interface NextStepAction {
+  kind: string;
+  title: string;
+  description: string;
+  cta_label: string;
+  href: string;
+  recommendation_id: string | null;
+}
+
+export interface AttemptTrendPoint {
+  attempt_id: string;
+  exam_id: string;
+  exam_title: string;
+  percentage: number;
+  score: number;
+  max_score: number;
+  submitted_at: string;
+}
+
+export interface RecentDocumentItem {
+  id: string;
+  title: string;
+  status: "uploaded" | "processing" | "ready" | "failed";
+  page_count: number;
+  created_at: string;
+}
+
+export interface RecentExamItem {
+  id: string;
+  title: string;
+  status: "generating" | "draft" | "published" | "failed";
+  mode: "standard" | "practice";
+  question_count: number;
+  created_at: string;
+}
+
+export interface RecentChatItem {
+  id: string;
+  title: string;
+  updated_at: string;
+}
+
+export interface ProgressOverviewResponse {
+  total_documents: number;
+  ready_documents: number;
+  total_exams: number;
+  completed_attempts: number;
+  average_percentage: number | null;
+  topics_strong: number;
+  topics_developing: number;
+  topics_needs_revision: number;
+  topics_not_enough_data: number;
+  next_step: NextStepAction;
+  in_progress_attempt_id: string | null;
+  in_progress_exam_title: string | null;
+  score_trend: AttemptTrendPoint[];
+  recent_documents: RecentDocumentItem[];
+  recent_exams: RecentExamItem[];
+  recent_chats: RecentChatItem[];
+}
+
+export interface TopicMasteryItemResponse {
+  topic_id: string;
+  topic_name: string;
+  document_id: string;
+  document_title: string;
+  alpha: number;
+  beta: number;
+  n_questions: number;
+  n_attempts: number;
+  accuracy: number | null;
+  mastery: number;
+  label: "not_enough_data" | "needs_revision" | "developing" | "strong";
+  trend_direction: "up" | "down" | "flat";
+  trend_delta: number;
+  last_practiced_at: string | null;
+}
+
+export interface TopicMistakeResponse {
+  attempt_id: string;
+  exam_id: string;
+  exam_title: string;
+  question_id: string;
+  prompt: string;
+  selected_key: string | null;
+  correct_key: string;
+  explanation: string;
+  submitted_at: string;
+  sources: QuestionSourceResponse[];
+}
+
+export interface TopicPassagePreview {
+  chunk_id: string;
+  document_id: string;
+  document_title: string;
+  page_start: number;
+  page_end: number;
+  excerpt: string;
+  extraction_method: string;
+}
+
+export interface TopicMasteryDetailResponse extends TopicMasteryItemResponse {
+  recent_mistakes: TopicMistakeResponse[];
+  source_passages: TopicPassagePreview[];
+}
+
+export interface RecommendationResponse {
+  id: string;
+  topic_id: string;
+  topic_name: string;
+  document_id: string;
+  document_title: string;
+  kind: string;
+  status: "active" | "dismissed" | "completed";
+  priority_score: number;
+  mastery: number;
+  n_questions: number;
+  n_attempts: number;
+  mastery_before: number | null;
+  mastery_after: number | null;
+  practice_exam_id: string | null;
+  review_passages: TopicPassagePreview[];
+  created_at: string;
+  updated_at: string;
 }

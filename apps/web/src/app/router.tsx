@@ -23,6 +23,8 @@ const LazyExamNewPage = lazy(() => import("@/features/exams/pages/ExamNewPage"))
 const LazyExamDetailPage = lazy(() => import("@/features/exams/pages/ExamDetailPage"));
 const LazyAttemptPage = lazy(() => import("@/features/attempts/pages/AttemptPage"));
 const LazyAttemptResultPage = lazy(() => import("@/features/results/pages/AttemptResultPage"));
+const LazyProgressPage = lazy(() => import("@/features/progress/pages/ProgressPage"));
+const LazyTopicDetailPage = lazy(() => import("@/features/progress/pages/TopicDetailPage"));
 
 function UnauthorizedRedirectBridge() {
   const navigate = useNavigate();
@@ -142,13 +144,17 @@ export function AppRouter() {
             <Route
               path="/progress"
               element={
-                <LazyFallback title="Progress" description="Topic mastery and recommendations" />
+                <Suspense fallback={<RouteLoading />}>
+                  <LazyProgressPage />
+                </Suspense>
               }
             />
             <Route
               path="/progress/topics/:id"
               element={
-                <LazyFallback title="Topic detail" description="Mastery evidence and mistakes" />
+                <Suspense fallback={<RouteLoading />}>
+                  <LazyTopicDetailPage />
+                </Suspense>
               }
             />
             <Route
