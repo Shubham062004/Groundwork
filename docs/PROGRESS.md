@@ -22,8 +22,8 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 - [x] 13. `feat(worker): arq worker, processing job model and stage/progress tracking` (`3454cdc`)
 - [x] 14. `feat(rag): page-level PyMuPDF extraction with Tesseract OCR fallback` (`d7dd6af`)
 - [x] 15. `feat(rag): text normalization and page-aware chunking` (`561b306`)
-- [x] 16. `feat(rag): embedding service and pgvector + full-text indexing`
-- [ ] 17. `feat(rag): automatic topic outline extraction and chunk-topic assignment`
+- [x] 16. `feat(rag): embedding service and pgvector + full-text indexing` (`1a3ba48`)
+- [x] 17. `feat(rag): automatic topic outline extraction and chunk-topic assignment`
 - [ ] 18. `feat(api): document list, detail, status, file streaming, retry, rename and delete`
 - [ ] 19. `feat(web): upload zone, live processing stepper and document library`
 - [ ] 20. `feat(web): document detail page with metadata, warnings, timeline and topic editor`

@@ -20,9 +20,11 @@ from app.rag.chunking import chunk_document_pages
 from app.rag.embeddings import embed_texts_async, get_embedder
 from app.rag.extraction import extract_pdf_pages
 from app.rag.normalize import normalize_document_pages
+from app.rag.topics import extract_topics_and_assign_chunks
 from app.rag.vector_store import PgVectorStore
 from app.repositories.document_page_repository import DocumentPageRepository
 from app.repositories.processing_job_repository import ProcessingJobRepository
+from app.repositories.topic_repository import TopicRepository
 from app.storage import get_storage
 
 logger = get_logger(__name__)
@@ -90,6 +92,7 @@ async def process_document(
         await job_repo.mark_running(job)
         storage_key = doc.storage_key
         user_id = doc.user_id
+        doc_title = doc.title
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="gw_ingest_"))
     tmp_path = tmp_dir / "document.pdf"
@@ -145,12 +148,33 @@ async def process_document(
         stage_seconds["embedding"] = round(time.perf_counter() - t_embed, 3)
         metrics["embedding_model"] = embedder.model_name
 
-        # 5. Atomic indexing of pages + chunks/vectors
+        # 5. Extract topic outline and assign chunks to closest topic
+        t_topics = time.perf_counter()
+        await _set_job_stage(job_id, stage="topics", progress=82, metrics=metrics)
+        topics, assigned_topic_ids = await extract_topics_and_assign_chunks(
+            settings=settings,
+            embedder=embedder,
+            document_title=doc_title,
+            pages=normalized_pages,
+            chunks=chunks,
+            chunk_embeddings=embeddings,
+        )
+        stage_seconds["topics"] = round(time.perf_counter() - t_topics, 3)
+        metrics["topics"] = len(topics)
+
+        # 6. Atomic indexing of pages + topics + chunks/vectors
         t_index = time.perf_counter()
-        await _set_job_stage(job_id, stage="indexing", progress=90, metrics=metrics)
+        await _set_job_stage(job_id, stage="indexing", progress=92, metrics=metrics)
         async with session_scope() as session:
             page_repo = DocumentPageRepository(session)
             await page_repo.replace_for_document(document_id, normalized_pages)
+
+            topic_repo = TopicRepository(session)
+            await topic_repo.replace_auto_topics_for_document(
+                document_id=document_id,
+                user_id=user_id,
+                topics=topics,
+            )
 
             vector_store = PgVectorStore(session)
             await vector_store.replace_document_chunks(
@@ -159,6 +183,7 @@ async def process_document(
                 chunks=chunks,
                 embeddings=embeddings,
                 embedding_model=embedder.model_name,
+                topic_ids=assigned_topic_ids,
             )
 
             doc_res = await session.execute(select(Document).where(Document.id == document_id))

@@ -65,6 +65,15 @@ class Settings(BaseSettings):
     embedding_dim: int = Field(default=384, ge=64, le=4096)
     embedding_batch_size: int = Field(default=32, ge=1, le=256)
     retrieval_min_similarity: float = Field(default=0.35, ge=0.0, le=1.0)
+
+    # LLM providers & model tiers
+    llm_provider: Literal["anthropic", "openai", "ollama"] = "anthropic"
+    llm_model_quality: str = "claude-sonnet-5-5"
+    llm_model_fast: str = "claude-haiku-5-5"
+    anthropic_api_key: str | None = None
+    openai_api_key: str | None = None
+    ollama_base_url: str = "http://localhost:11434"
+    llm_timeout_seconds: int = Field(default=60, ge=5, le=300)
     s3_endpoint_url: str | None = None
     s3_access_key_id: str | None = None
     s3_secret_access_key: str | None = None
@@ -94,6 +103,8 @@ class Settings(BaseSettings):
         "smtp_password",
         "resend_api_key",
         "tesseract_cmd",
+        "anthropic_api_key",
+        "openai_api_key",
         mode="before",
     )
     @classmethod

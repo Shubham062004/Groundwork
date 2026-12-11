@@ -45,7 +45,9 @@ class Chunk(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     token_count: Mapped[int] = mapped_column(Integer, nullable=False)
     topic_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
+        ForeignKey("topics.id", ondelete="SET NULL"),
         nullable=True,
+        index=True,
     )
     extraction_method: Mapped[str] = mapped_column(String(16), nullable=False)
     embedding: Mapped[list[float]] = mapped_column(Vector(384), nullable=False)
