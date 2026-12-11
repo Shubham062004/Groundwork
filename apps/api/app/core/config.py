@@ -48,9 +48,11 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = False
     resend_api_key: str | None = None
 
-    # Storage configuration (used by health check and Storage backend)
+    # Storage & upload limits
     storage_backend: Literal["local", "s3"] = "local"
     storage_local_path: str = "./storage"
+    max_upload_mb: int = Field(default=50, ge=1, le=500)
+    max_pages: int = Field(default=500, ge=1, le=5000)
     s3_endpoint_url: str | None = None
     s3_access_key_id: str | None = None
     s3_secret_access_key: str | None = None

@@ -1,0 +1,205 @@
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import os
+import re
+import tempfile
+import uuid
+from pathlib import Path
+
+import fitz
+from fastapi import UploadFile
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.errors import AppError, BadRequestError, ConflictError
+from app.core.ids import uuid7
+from app.models.document import Document
+from app.repositories.document_repository import DocumentRepository
+from app.storage import Storage
+
+_ALLOWED_MIME_TYPES = frozenset(
+    {
+        "application/pdf",
+        "application/x-pdf",
+        "application/octet-stream",
+    }
+)
+_STREAM_CHUNK_BYTES = 64 * 1024
+_PDF_MAGIC = b"%PDF-"
+
+
+def _sanitize_filename(raw_name: str | None) -> str:
+    base = Path(raw_name or "document.pdf").name
+    cleaned = re.sub(r"[\x00-\x1f\x7f]+", "", base).strip()
+    if not cleaned:
+        return "document.pdf"
+    return cleaned[:255]
+
+
+def _derive_title(filename: str, custom_title: str | None) -> str:
+    if custom_title and custom_title.strip():
+        return custom_title.strip()[:255]
+    stem = Path(filename).stem
+    collapsed = re.sub(r"\s+", " ", stem.replace("_", " ").replace("-", " ")).strip()
+    return (collapsed or "Untitled PDF")[:255]
+
+
+def _inspect_pdf(path: Path, *, max_pages: int) -> int:
+    try:
+        with fitz.open(str(path)) as pdf:
+            if pdf.is_encrypted or pdf.needs_pass:
+                raise BadRequestError(
+                    code="ENCRYPTED_PDF",
+                    message="Password-protected or encrypted PDFs are not supported",
+                )
+            page_count = int(pdf.page_count)
+    except AppError:
+        raise
+    except Exception as exc:
+        raise BadRequestError(
+            code="CORRUPT_PDF",
+            message="The uploaded file is not a valid readable PDF",
+        ) from exc
+
+    if page_count <= 0:
+        raise BadRequestError(
+            code="EMPTY_PDF",
+            message="The PDF contains zero pages",
+        )
+    if page_count > max_pages:
+        raise BadRequestError(
+            code="TOO_MANY_PAGES",
+            message=f"PDF exceeds the {max_pages}-page limit (found {page_count} pages)",
+            details={"page_count": page_count, "max_pages": max_pages},
+        )
+    return page_count
+
+
+class DocumentService:
+    """Service handling secure PDF ingestion, metadata operations, and deletion."""
+
+    def __init__(self, session: AsyncSession, settings: Settings, storage: Storage) -> None:
+        self.db = session
+        self.settings = settings
+        self.storage = storage
+        self.documents = DocumentRepository(session)
+
+    async def upload_pdf(
+        self,
+        *,
+        user_id: uuid.UUID,
+        upload: UploadFile,
+        title: str | None = None,
+    ) -> Document:
+        """Stream, validate, deduplicate, and store an uploaded PDF."""
+        filename = _sanitize_filename(upload.filename)
+        if Path(filename).suffix.lower() != ".pdf":
+            raise AppError(
+                status_code=415,
+                code="INVALID_FILE_EXTENSION",
+                message="Only .pdf files are supported",
+            )
+
+        content_type = (upload.content_type or "").split(";", 1)[0].strip().lower()
+        if content_type and content_type not in _ALLOWED_MIME_TYPES:
+            raise AppError(
+                status_code=415,
+                code="INVALID_MIME_TYPE",
+                message="File content type must be application/pdf",
+                details={"content_type": content_type},
+            )
+
+        max_bytes = self.settings.max_upload_mb * 1024 * 1024
+        tmp_fd, tmp_name = tempfile.mkstemp(prefix="gw_upload_", suffix=".pdf")
+        tmp_path = Path(tmp_name)
+        hasher = hashlib.sha256()
+        total_bytes = 0
+        header_prefix = b""
+
+        try:
+            with os.fdopen(tmp_fd, "wb") as handle:
+                while True:
+                    chunk = await upload.read(_STREAM_CHUNK_BYTES)
+                    if not chunk:
+                        break
+                    total_bytes += len(chunk)
+                    if total_bytes > max_bytes:
+                        raise AppError(
+                            status_code=413,
+                            code="FILE_TOO_LARGE",
+                            message=f"PDF exceeds maximum upload size of {self.settings.max_upload_mb} MB",
+                            details={"max_upload_mb": self.settings.max_upload_mb},
+                        )
+                    if len(header_prefix) < len(_PDF_MAGIC):
+                        needed = len(_PDF_MAGIC) - len(header_prefix)
+                        header_prefix += chunk[:needed]
+                    hasher.update(chunk)
+                    await asyncio.to_thread(handle.write, chunk)
+
+            if total_bytes == 0 or not header_prefix.startswith(_PDF_MAGIC):
+                raise BadRequestError(
+                    code="INVALID_PDF_MAGIC",
+                    message="Uploaded file does not have a valid %PDF- header",
+                )
+
+            page_count = await asyncio.to_thread(
+                _inspect_pdf,
+                tmp_path,
+                max_pages=self.settings.max_pages,
+            )
+            sha256 = hasher.hexdigest()
+
+            existing = await self.documents.get_active_by_sha256(
+                user_id=user_id,
+                sha256=sha256,
+            )
+            if existing is not None:
+                raise ConflictError(
+                    code="DUPLICATE_DOCUMENT",
+                    message="This PDF is already in your library",
+                    details={"existing_document_id": str(existing.id)},
+                )
+
+            document_id = uuid7()
+            storage_key = f"users/{user_id}/documents/{document_id}.pdf"
+            await self.storage.put_file(
+                storage_key,
+                tmp_path,
+                content_type="application/pdf",
+            )
+
+            try:
+                document = await self.documents.create(
+                    document_id=document_id,
+                    user_id=user_id,
+                    title=_derive_title(filename, title),
+                    original_filename=filename,
+                    storage_key=storage_key,
+                    sha256=sha256,
+                    size_bytes=total_bytes,
+                    page_count=page_count,
+                    status="uploaded",
+                )
+                await self.db.commit()
+                await self.db.refresh(document)
+                return document
+            except IntegrityError as exc:
+                await self.db.rollback()
+                await self.storage.delete(storage_key)
+                race_existing = await self.documents.get_active_by_sha256(
+                    user_id=user_id,
+                    sha256=sha256,
+                )
+                if race_existing is not None:
+                    raise ConflictError(
+                        code="DUPLICATE_DOCUMENT",
+                        message="This PDF is already in your library",
+                        details={"existing_document_id": str(race_existing.id)},
+                    ) from exc
+                raise
+        finally:
+            tmp_path.unlink(missing_ok=True)
+            await upload.close()
