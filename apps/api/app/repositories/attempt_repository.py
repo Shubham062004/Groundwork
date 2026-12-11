@@ -147,3 +147,16 @@ class AttemptRepository(BaseRepository[ExamAttempt]):
             .order_by(ExamAttempt.submitted_at.desc())
         )
         return list(res.scalars().all())
+
+    async def list_for_exam_user(
+        self,
+        *,
+        exam_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> list[ExamAttempt]:
+        res = await self.session.execute(
+            select(ExamAttempt)
+            .where(ExamAttempt.exam_id == exam_id, ExamAttempt.user_id == user_id)
+            .order_by(ExamAttempt.created_at.desc())
+        )
+        return list(res.scalars().all())
