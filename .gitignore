@@ -23,9 +23,9 @@ apps/web/.vite/
 *.tsbuildinfo
 
 # Local storage & runtime artifacts
-storage/
+/storage/
 *.log
-tmp/
+/tmp/
 
 # OS & editor
 .DS_Store

@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import time
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Literal
 
 import redis.asyncio as aioredis
@@ -14,6 +13,7 @@ from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.db.engine import get_session_factory
 from app.schemas.common import DependencyCheck, HealthResponse
+from app.storage import get_storage
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -89,24 +89,13 @@ async def _check_redis(settings: Settings) -> tuple[DependencyCheck, DependencyC
 
 async def _check_storage(settings: Settings) -> DependencyCheck:
     started = time.perf_counter()
-    if settings.storage_backend == "local":
-        try:
-            root = Path(settings.storage_local_path)
-            root.mkdir(parents=True, exist_ok=True)
-            probe = root / ".healthcheck"
-            probe.write_text("ok", encoding="utf-8")
-            probe.unlink(missing_ok=True)
-            elapsed = round((time.perf_counter() - started) * 1000, 2)
-            return DependencyCheck(status="ok", latency_ms=elapsed, detail="local")
-        except Exception as exc:
-            logger.warning("health_storage_check_failed", exc_type=type(exc).__name__)
-            return DependencyCheck(status="error", detail=type(exc).__name__)
-
-    if not settings.s3_bucket_name or not settings.s3_access_key_id:
-        return DependencyCheck(status="error", detail="S3 storage credentials incomplete")
-
+    storage = get_storage(settings)
+    ok, detail = await storage.healthcheck()
     elapsed = round((time.perf_counter() - started) * 1000, 2)
-    return DependencyCheck(status="ok", latency_ms=elapsed, detail=f"s3:{settings.s3_bucket_name}")
+    if ok:
+        return DependencyCheck(status="ok", latency_ms=elapsed, detail=detail)
+    logger.warning("health_storage_check_failed", detail=detail)
+    return DependencyCheck(status="error", latency_ms=elapsed, detail=detail)
 
 
 @router.get(
