@@ -16,6 +16,8 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.session import session_scope
 from app.models.document import Document
+from app.rag.extraction import extract_pdf_pages
+from app.repositories.document_page_repository import DocumentPageRepository
 from app.repositories.processing_job_repository import ProcessingJobRepository
 from app.storage import get_storage
 
@@ -80,6 +82,7 @@ async def process_document(
         doc.status = "processing"
         doc.error_code = None
         doc.error_message = None
+        doc.ocr_warning = None
         await job_repo.mark_running(job)
         storage_key = doc.storage_key
 
@@ -87,8 +90,9 @@ async def process_document(
     tmp_path = tmp_dir / "document.pdf"
 
     try:
+        # 1. Validating & downloading
         t0 = time.perf_counter()
-        await _set_job_stage(job_id, stage="validating", progress=10, metrics=metrics)
+        await _set_job_stage(job_id, stage="validating", progress=5, metrics=metrics)
         await storage.download_to_path(storage_key, tmp_path)
 
         def _validate_pdf_file() -> int:
@@ -101,21 +105,54 @@ async def process_document(
         stage_seconds["validating"] = round(time.perf_counter() - t0, 3)
         metrics["pages"] = page_count
 
+        # 2. Native text extraction + OCR fallback
+        t_extract = time.perf_counter()
+        await _set_job_stage(job_id, stage="extracting", progress=20, metrics=metrics)
+        extraction = await asyncio.to_thread(
+            extract_pdf_pages,
+            tmp_path,
+            ocr_dpi=settings.ocr_dpi,
+            ocr_page_timeout_seconds=settings.ocr_page_timeout_seconds,
+            ocr_low_confidence_threshold=settings.ocr_low_confidence_threshold,
+            tesseract_cmd=settings.tesseract_cmd,
+        )
+        stage_seconds["extracting"] = round(time.perf_counter() - t_extract, 3)
+        metrics["ocr_pages"] = extraction.ocr_page_count
+        if extraction.mean_ocr_confidence is not None:
+            metrics["mean_ocr_confidence"] = extraction.mean_ocr_confidence
+
+        if extraction.ocr_page_count > 0:
+            await _set_job_stage(job_id, stage="ocr", progress=40, metrics=metrics)
+
         async with session_scope() as session:
+            page_repo = DocumentPageRepository(session)
+            await page_repo.replace_for_document(document_id, extraction.pages)
+
             doc_res = await session.execute(select(Document).where(Document.id == document_id))
             doc = doc_res.scalar_one_or_none()
             job_repo = ProcessingJobRepository(session)
             job = await job_repo.get_by_id(job_id)
             if doc is not None:
                 doc.page_count = page_count
+                doc.ocr_page_count = extraction.ocr_page_count
+                doc.ocr_warning = extraction.ocr_warning
                 doc.status = "ready"
             if job is not None:
                 await job_repo.mark_completed(job, metrics_json=metrics)
 
-        logger.info("process_document_completed", document_id=document_id_str, pages=page_count)
+        logger.info(
+            "process_document_completed",
+            document_id=document_id_str,
+            pages=page_count,
+            ocr_pages=extraction.ocr_page_count,
+        )
         return {"status": "completed", "metrics": metrics}
     except Exception as exc:
-        logger.exception("process_document_failed", document_id=document_id_str, exc_type=type(exc).__name__)
+        logger.exception(
+            "process_document_failed",
+            document_id=document_id_str,
+            exc_type=type(exc).__name__,
+        )
         async with session_scope() as session:
             doc_res = await session.execute(select(Document).where(Document.id == document_id))
             doc = doc_res.scalar_one_or_none()

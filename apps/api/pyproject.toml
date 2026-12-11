@@ -13,10 +13,13 @@ dependencies = [
     "email-validator>=2.2.0",
     "fastapi>=0.115.0",
     "httpx>=0.28.0",
+    "numpy>=1.26.0",
     "pgvector>=0.3.6",
+    "pillow>=10.4.0",
     "pydantic>=2.9.0",
     "pydantic-settings>=2.6.0",
     "pymupdf>=1.24.0",
+    "pytesseract>=0.3.13",
     "python-multipart>=0.0.12",
     "redis>=5.2.0",
     "sentry-sdk[fastapi]>=2.19.0",
@@ -56,5 +59,5 @@ disallow_untyped_defs = true
 no_implicit_optional = true
 
 [[tool.mypy.overrides]]
-module = ["argon2.*", "arq.*", "asyncpg.*", "boto3.*", "botocore.*", "fitz.*", "pgvector.*"]
+module = ["argon2.*", "arq.*", "asyncpg.*", "boto3.*", "botocore.*", "fitz.*", "pgvector.*", "PIL.*", "pytesseract.*"]
 ignore_missing_imports = true

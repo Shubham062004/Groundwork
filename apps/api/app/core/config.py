@@ -53,6 +53,12 @@ class Settings(BaseSettings):
     storage_local_path: str = "./storage"
     max_upload_mb: int = Field(default=50, ge=1, le=500)
     max_pages: int = Field(default=500, ge=1, le=5000)
+
+    # Extraction & OCR settings
+    ocr_dpi: int = Field(default=300, ge=150, le=600)
+    ocr_page_timeout_seconds: int = Field(default=30, ge=5, le=180)
+    ocr_low_confidence_threshold: float = Field(default=60.0, ge=0.0, le=100.0)
+    tesseract_cmd: str | None = None
     s3_endpoint_url: str | None = None
     s3_access_key_id: str | None = None
     s3_secret_access_key: str | None = None
@@ -81,6 +87,7 @@ class Settings(BaseSettings):
         "smtp_user",
         "smtp_password",
         "resend_api_key",
+        "tesseract_cmd",
         mode="before",
     )
     @classmethod
