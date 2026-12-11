@@ -53,8 +53,8 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 - [x] 38. `feat(web): dashboard with continue-learning, next step and recent activity` (`7cffa44`)
 
 ## Phase 6: Account and production readiness
-- [x] 39. `feat(api): account data export, account deletion and audit events`
-- [ ] 40. `feat(web): settings page for profile, password, sessions, theme and data controls`
+- [x] 39. `feat(api): account data export, account deletion and audit events` (`9c33741`)
+- [x] 40. `feat(web): settings page for profile, password, sessions, theme and data controls`
 - [ ] 41. `feat(api): per-user LLM token budget and cost telemetry`
 - [ ] 42. `chore(deploy): production Dockerfiles, Caddy config, prod compose and backup script`
 - [ ] 43. `ci: lint, type-check and build workflow`

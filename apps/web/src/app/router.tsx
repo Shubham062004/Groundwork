@@ -26,6 +26,7 @@ const LazyAttemptResultPage = lazy(() => import("@/features/results/pages/Attemp
 const LazyProgressPage = lazy(() => import("@/features/progress/pages/ProgressPage"));
 const LazyTopicDetailPage = lazy(() => import("@/features/progress/pages/TopicDetailPage"));
 const LazyDashboardPage = lazy(() => import("@/features/progress/pages/DashboardPage"));
+const LazySettingsPage = lazy(() => import("@/features/settings/pages/SettingsPage"));
 
 function UnauthorizedRedirectBridge() {
   const navigate = useNavigate();
@@ -164,7 +165,11 @@ export function AppRouter() {
             />
             <Route
               path="/settings"
-              element={<LazyFallback title="Settings" description="Profile, sessions, and data" />}
+              element={
+                <Suspense fallback={<RouteLoading />}>
+                  <LazySettingsPage />
+                </Suspense>
+              }
             />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
