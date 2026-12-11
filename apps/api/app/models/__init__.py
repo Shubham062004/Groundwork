@@ -4,7 +4,8 @@ Import all ORM model modules here so Base.metadata registers every table for Ale
 """
 
 from app.db.base import Base
+from app.models.password_reset_token import PasswordResetToken
 from app.models.session import Session
 from app.models.user import User
 
-__all__ = ["Base", "Session", "User"]
+__all__ = ["Base", "PasswordResetToken", "Session", "User"]

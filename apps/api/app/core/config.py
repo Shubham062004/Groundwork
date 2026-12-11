@@ -36,6 +36,17 @@ class Settings(BaseSettings):
     session_secret: str = Field(min_length=16)
     session_ttl_days: int = Field(default=14, ge=1, le=90)
     cookie_secure: bool = False
+    password_reset_ttl_minutes: int = Field(default=30, ge=5, le=120)
+
+    # Email delivery
+    email_backend: Literal["console", "smtp", "resend"] = "console"
+    email_from: str = "Groundwork <no-reply@groundwork.local>"
+    smtp_host: str = "localhost"
+    smtp_port: int = Field(default=1025, ge=1, le=65535)
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_use_tls: bool = False
+    resend_api_key: str | None = None
 
     # Storage configuration (used by health check and Storage backend)
     storage_backend: Literal["local", "s3"] = "local"
@@ -62,7 +73,14 @@ class Settings(BaseSettings):
             return [item.strip() for item in stripped.split(",") if item.strip()]
         return value
 
-    @field_validator("sentry_dsn", "s3_endpoint_url", mode="before")
+    @field_validator(
+        "sentry_dsn",
+        "s3_endpoint_url",
+        "smtp_user",
+        "smtp_password",
+        "resend_api_key",
+        mode="before",
+    )
     @classmethod
     def _empty_str_to_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():

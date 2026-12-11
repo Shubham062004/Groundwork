@@ -7,7 +7,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnauthorizedError
+from app.core.errors import (
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    UnauthorizedError,
+)
+from app.core.logging import get_logger
 from app.core.security import (
     generate_opaque_token,
     hash_ip_address,
@@ -20,20 +27,30 @@ from app.core.security import (
 )
 from app.models.session import Session
 from app.models.user import User
+from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.user_repository import UserRepository
+from app.services.email import EmailSender, build_email_sender
 
 _SLIDING_TOUCH_INTERVAL = timedelta(hours=1)
+logger = get_logger(__name__)
 
 
 class AuthService:
     """Authentication, registration, profile updates, and session lifecycle."""
 
-    def __init__(self, session: AsyncSession, settings: Settings) -> None:
+    def __init__(
+        self,
+        session: AsyncSession,
+        settings: Settings,
+        email_sender: EmailSender | None = None,
+    ) -> None:
         self.db = session
         self.settings = settings
         self.users = UserRepository(session)
         self.sessions = SessionRepository(session)
+        self.reset_tokens = PasswordResetRepository(session)
+        self.email_sender = email_sender or build_email_sender(settings)
 
     async def register(
         self,
@@ -183,6 +200,56 @@ class AuthService:
                 code="SESSION_NOT_FOUND",
                 message="Session not found",
             )
+        await self.db.commit()
+
+    async def request_password_reset(self, *, email: str) -> None:
+        """Issue a single-use password reset token if the account exists and is active."""
+        user = await self.users.get_by_email(email)
+        if user is None or user.status != "active":
+            return
+
+        now = datetime.now(UTC)
+        raw_token = generate_opaque_token()
+        expires_at = now + timedelta(minutes=self.settings.password_reset_ttl_minutes)
+
+        await self.reset_tokens.invalidate_unused_for_user(user.id, now)
+        await self.reset_tokens.create(
+            user_id=user.id,
+            token_hash=hash_token(raw_token),
+            expires_at=expires_at,
+        )
+        await self.db.commit()
+
+        reset_url = f"{self.settings.web_url.rstrip('/')}/reset-password?token={raw_token}"
+        try:
+            await self.email_sender.send_password_reset(
+                to_email=user.email,
+                recipient_name=user.name,
+                reset_url=reset_url,
+                ttl_minutes=self.settings.password_reset_ttl_minutes,
+            )
+        except Exception as exc:
+            logger.error(
+                "password_reset_email_failed",
+                user_id=str(user.id),
+                exc_type=type(exc).__name__,
+            )
+
+    async def reset_password(self, *, raw_token: str, new_password: str) -> None:
+        """Consume a valid password reset token, update password, and revoke all sessions."""
+        validate_password_strength(new_password)
+        now = datetime.now(UTC)
+        record = await self.reset_tokens.get_valid_by_token_hash(hash_token(raw_token), now)
+        if record is None or record.user.status != "active":
+            raise BadRequestError(
+                code="INVALID_RESET_TOKEN",
+                message="This password reset link is invalid or has expired",
+            )
+
+        await self.reset_tokens.mark_used(record, now)
+        await self.reset_tokens.invalidate_unused_for_user(record.user_id, now)
+        await self.users.update_password_hash(record.user, hash_password(new_password))
+        await self.sessions.delete_all_for_user(record.user_id)
         await self.db.commit()
 
     async def _issue_session(

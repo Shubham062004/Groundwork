@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.deps import AuthContext, get_auth_context, get_client_ip, get_db, require_csrf
 from app.core.rate_limit import (
+    PASSWORD_RESET_RATE_LIMIT,
     REGISTER_RATE_LIMIT,
     enforce_login_rate_limit,
     rate_limit_by_ip,
@@ -18,8 +19,11 @@ from app.core.security import (
 from app.schemas.auth import (
     AuthResponse,
     CsrfResponse,
+    ForgotPasswordRequest,
     LoginRequest,
+    MessageResponse,
     RegisterRequest,
+    ResetPasswordRequest,
     UserResponse,
 )
 from app.services.auth_service import AuthService
@@ -153,6 +157,40 @@ async def logout(
 
 
 @router.post(
+    "/password/forgot",
+    response_model=MessageResponse,
+    dependencies=[Depends(rate_limit_by_ip(PASSWORD_RESET_RATE_LIMIT))],
+)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> MessageResponse:
+    """Initiate a password reset without revealing whether the email is registered."""
+    service = AuthService(db, settings)
+    await service.request_password_reset(email=payload.email)
+    return MessageResponse(
+        message="If an account with that email exists, a password reset link has been sent."
+    )
+
+
+@router.post(
+    "/password/reset",
+    response_model=MessageResponse,
+    dependencies=[Depends(rate_limit_by_ip(PASSWORD_RESET_RATE_LIMIT))],
+)
+async def reset_password(
+    payload: ResetPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> MessageResponse:
+    """Reset the user's password using a valid single-use token."""
+    service = AuthService(db, settings)
+    await service.reset_password(raw_token=payload.token, new_password=payload.new_password)
+    return MessageResponse(message="Your password has been reset. You can now sign in.")
+
+
+@router.post(
     "/logout-all",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_csrf)],
@@ -169,3 +207,37 @@ async def logout_all(
     _clear_auth_cookies(response, settings=settings)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
+
+
+@router.post(
+    "/password/forgot",
+    response_model=MessageResponse,
+    dependencies=[Depends(rate_limit_by_ip(PASSWORD_RESET_RATE_LIMIT))],
+)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> MessageResponse:
+    """Initiate a password reset without revealing whether the email is registered."""
+    service = AuthService(db, settings)
+    await service.request_password_reset(email=payload.email)
+    return MessageResponse(
+        message="If an account with that email exists, a password reset link has been sent."
+    )
+
+
+@router.post(
+    "/password/reset",
+    response_model=MessageResponse,
+    dependencies=[Depends(rate_limit_by_ip(PASSWORD_RESET_RATE_LIMIT))],
+)
+async def reset_password(
+    payload: ResetPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> MessageResponse:
+    """Reset the user's password using a valid single-use token."""
+    service = AuthService(db, settings)
+    await service.reset_password(raw_token=payload.token, new_password=payload.new_password)
+    return MessageResponse(message="Your password has been reset. You can now sign in.")
