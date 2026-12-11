@@ -7,6 +7,11 @@ import { FocusLayout } from "@/app/layouts/FocusLayout";
 import { NotFoundPage } from "@/app/pages/NotFoundPage";
 import { WorkspaceBootstrapPage } from "@/app/pages/WorkspaceBootstrapPage";
 import { RouteLoading } from "@/components/common/RouteLoading";
+import { GuestOnlyRoute, ProtectedRoute } from "@/features/auth/components/AuthGuard";
+import { ForgotPasswordPage } from "@/features/auth/pages/ForgotPasswordPage";
+import { LoginPage } from "@/features/auth/pages/LoginPage";
+import { RegisterPage } from "@/features/auth/pages/RegisterPage";
+import { ResetPasswordPage } from "@/features/auth/pages/ResetPasswordPage";
 import { setUnauthorizedHandler } from "@/lib/api-client";
 
 const LazySectionPending = lazy(() => import("@/app/pages/SectionPendingPage"));
@@ -44,78 +49,80 @@ export function AppRouter() {
       <UnauthorizedRedirectBridge />
       <Routes>
         <Route element={<AuthLayout />}>
-          <Route
-            path="/login"
-            element={<LazyFallback title="Sign in" description="Account authentication" />}
-          />
-          <Route
-            path="/register"
-            element={<LazyFallback title="Create account" description="Student registration" />}
-          />
-          <Route
-            path="/forgot-password"
-            element={<LazyFallback title="Reset password" description="Password recovery" />}
-          />
-          <Route
-            path="/reset-password"
-            element={<LazyFallback title="Choose new password" description="Password recovery" />}
-          />
+          <Route element={<GuestOnlyRoute />}>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+          </Route>
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
         </Route>
 
-        <Route element={<FocusLayout />}>
-          <Route
-            path="/attempts/:id"
-            element={<LazyFallback title="Exam attempt" description="Distraction-free exam" />}
-          />
-        </Route>
+        <Route element={<ProtectedRoute />}>
+          <Route element={<FocusLayout />}>
+            <Route
+              path="/attempts/:id"
+              element={<LazyFallback title="Exam attempt" description="Distraction-free exam" />}
+            />
+          </Route>
 
-        <Route element={<AppLayout />}>
-          <Route path="/" element={<WorkspaceBootstrapPage />} />
-          <Route
-            path="/dashboard"
-            element={<LazyFallback title="Dashboard" description="Overview and next step" />}
-          />
-          <Route
-            path="/documents"
-            element={<LazyFallback title="Documents" description="Uploaded PDF library" />}
-          />
-          <Route
-            path="/documents/:id"
-            element={<LazyFallback title="Document detail" description="Pages, warnings, and topics" />}
-          />
-          <Route
-            path="/chat/:id"
-            element={<LazyFallback title="Study chat" description="Source-grounded Q&A" />}
-          />
-          <Route
-            path="/exams"
-            element={<LazyFallback title="Exams" description="Generated MCQ assessments" />}
-          />
-          <Route
-            path="/exams/new"
-            element={<LazyFallback title="Create exam" description="Configure sources and topics" />}
-          />
-          <Route
-            path="/exams/:id"
-            element={<LazyFallback title="Exam preview" description="Inspect and publish questions" />}
-          />
-          <Route
-            path="/attempts/:id/result"
-            element={<LazyFallback title="Exam results" description="Score and source review" />}
-          />
-          <Route
-            path="/progress"
-            element={<LazyFallback title="Progress" description="Topic mastery and recommendations" />}
-          />
-          <Route
-            path="/progress/topics/:id"
-            element={<LazyFallback title="Topic detail" description="Mastery evidence and mistakes" />}
-          />
-          <Route
-            path="/settings"
-            element={<LazyFallback title="Settings" description="Profile, sessions, and data" />}
-          />
-          <Route path="*" element={<NotFoundPage />} />
+          <Route element={<AppLayout />}>
+            <Route path="/" element={<WorkspaceBootstrapPage />} />
+            <Route
+              path="/dashboard"
+              element={<LazyFallback title="Dashboard" description="Overview and next step" />}
+            />
+            <Route
+              path="/documents"
+              element={<LazyFallback title="Documents" description="Uploaded PDF library" />}
+            />
+            <Route
+              path="/documents/:id"
+              element={
+                <LazyFallback title="Document detail" description="Pages, warnings, and topics" />
+              }
+            />
+            <Route
+              path="/chat/:id"
+              element={<LazyFallback title="Study chat" description="Source-grounded Q&A" />}
+            />
+            <Route
+              path="/exams"
+              element={<LazyFallback title="Exams" description="Generated MCQ assessments" />}
+            />
+            <Route
+              path="/exams/new"
+              element={
+                <LazyFallback title="Create exam" description="Configure sources and topics" />
+              }
+            />
+            <Route
+              path="/exams/:id"
+              element={
+                <LazyFallback title="Exam preview" description="Inspect and publish questions" />
+              }
+            />
+            <Route
+              path="/attempts/:id/result"
+              element={<LazyFallback title="Exam results" description="Score and source review" />}
+            />
+            <Route
+              path="/progress"
+              element={
+                <LazyFallback title="Progress" description="Topic mastery and recommendations" />
+              }
+            />
+            <Route
+              path="/progress/topics/:id"
+              element={
+                <LazyFallback title="Topic detail" description="Mastery evidence and mistakes" />
+              }
+            />
+            <Route
+              path="/settings"
+              element={<LazyFallback title="Settings" description="Profile, sessions, and data" />}
+            />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
         </Route>
       </Routes>
     </BrowserRouter>

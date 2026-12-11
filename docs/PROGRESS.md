@@ -13,8 +13,8 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 ## Phase 1: Accounts
 - [x] 7. `feat(api): users and sessions with Argon2id, cookie sessions, CSRF and auth routes` (`c9d8b05`)
 - [x] 8. `feat(api): Redis-backed rate limiting for auth and expensive endpoints` (`97276f2`)
-- [x] 9. `feat(api): password reset flow with email sender abstraction`
-- [ ] 10. `feat(web): login, register, forgot/reset password pages and protected routes`
+- [x] 9. `feat(api): password reset flow with email sender abstraction` (`6b2a7b7`)
+- [x] 10. `feat(web): login, register, forgot/reset password pages and protected routes`
 
 ## Phase 2: Documents and ingestion
 - [ ] 11. `feat(api): storage abstraction with local and S3-compatible backends`

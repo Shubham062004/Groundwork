@@ -21,3 +21,30 @@ export interface HealthResponse {
   timestamp: string;
   checks: Record<string, DependencyCheck>;
 }
+
+export interface UserResponse {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  status: string;
+  email_verified_at: string | null;
+  created_at: string;
+}
+
+export interface AuthResponse {
+  user: UserResponse;
+}
+
+export interface MessageResponse {
+  message: string;
+}
+
+export interface SessionInfoResponse {
+  id: string;
+  user_agent: string | null;
+  last_seen_at: string;
+  expires_at: string;
+  created_at: string;
+  is_current: boolean;
+}

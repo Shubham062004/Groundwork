@@ -6,12 +6,13 @@ import {
   FileText,
   Home,
   LayoutDashboard,
+  LogOut,
   MoreHorizontal,
   Settings,
   TrendingUp,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { useCurrentUser, useLogoutMutation } from "@/features/auth/api";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -56,6 +58,18 @@ const MOBILE_MORE_ITEMS: NavItem[] = [
 export function AppLayout({ footerSlot }: { footerSlot?: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const navigate = useNavigate();
+  const meQuery = useCurrentUser();
+  const logoutMutation = useLogoutMutation();
+
+  const handleLogout = () => {
+    logoutMutation.mutate(undefined, {
+      onSettled: () => {
+        setMoreOpen(false);
+        navigate("/login", { replace: true });
+      },
+    });
+  };
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -121,13 +135,37 @@ export function AppLayout({ footerSlot }: { footerSlot?: ReactNode }) {
           })}
         </nav>
 
-        <div className="border-t border-border p-3">
+        <div className="space-y-2 border-t border-border p-3">
           <div className={cn("flex items-center", collapsed ? "justify-center" : "justify-between")}>
             {!collapsed ? (
               <span className="text-xs font-medium text-muted-foreground">Appearance</span>
             ) : null}
             <ThemeToggle />
           </div>
+
+          {meQuery.data ? (
+            <div className={cn("flex items-center gap-2", collapsed && "justify-center")}>
+              {!collapsed ? (
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-foreground">
+                    {meQuery.data.name}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">{meQuery.data.email}</p>
+                </div>
+              ) : null}
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleLogout}
+                disabled={logoutMutation.isPending}
+                aria-label="Sign out"
+                title="Sign out"
+              >
+                <LogOut className="h-4 w-4" />
+              </Button>
+            </div>
+          ) : null}
+
           {footerSlot ? <div className="mt-2">{footerSlot}</div> : null}
         </div>
       </aside>
@@ -195,7 +233,9 @@ export function AppLayout({ footerSlot }: { footerSlot?: ReactNode }) {
           <SheetContent side="bottom">
             <SheetHeader>
               <SheetTitle>More sections</SheetTitle>
-              <SheetDescription>Navigate to dashboard, settings, and preferences.</SheetDescription>
+              <SheetDescription>
+                {meQuery.data ? `Signed in as ${meQuery.data.email}` : "Navigation & account"}
+              </SheetDescription>
             </SheetHeader>
             <div className="space-y-2 p-5">
               {MOBILE_MORE_ITEMS.map((item) => {
@@ -219,6 +259,18 @@ export function AppLayout({ footerSlot }: { footerSlot?: ReactNode }) {
                   </NavLink>
                 );
               })}
+
+              {meQuery.data ? (
+                <Button
+                  variant="outline"
+                  onClick={handleLogout}
+                  disabled={logoutMutation.isPending}
+                  className="mt-2 w-full justify-start gap-3"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>{logoutMutation.isPending ? "Signing out..." : "Sign out"}</span>
+                </Button>
+              ) : null}
             </div>
           </SheetContent>
         </Sheet>
