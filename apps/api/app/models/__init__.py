@@ -9,9 +9,12 @@ from app.models.chat_session import ChatSession
 from app.models.chunk import Chunk
 from app.models.document import Document
 from app.models.document_page import DocumentPage
+from app.models.exam import Exam
 from app.models.llm_call import LLMCall
 from app.models.password_reset_token import PasswordResetToken
 from app.models.processing_job import ProcessingJob
+from app.models.question import Question
+from app.models.question_source import QuestionSource
 from app.models.session import Session
 from app.models.topic import Topic
 from app.models.user import User
@@ -23,9 +26,12 @@ __all__ = [
     "Chunk",
     "Document",
     "DocumentPage",
+    "Exam",
     "LLMCall",
     "PasswordResetToken",
     "ProcessingJob",
+    "Question",
+    "QuestionSource",
     "Session",
     "Topic",
     "User",
