@@ -157,6 +157,7 @@ async def process_document(
         topics, assigned_topic_ids = await extract_topics_and_assign_chunks(
             settings=settings,
             embedder=embedder,
+            user_id=user_id,
             document_title=doc_title,
             pages=normalized_pages,
             chunks=chunks,

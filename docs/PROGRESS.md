@@ -26,10 +26,10 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 - [x] 17. `feat(rag): automatic topic outline extraction and chunk-topic assignment` (`38489f5`)
 - [x] 18. `feat(api): document list, detail, status, file streaming, retry, rename and delete` (`bc2013d`)
 - [x] 19. `feat(web): upload zone, live processing stepper and document library` (`435b22a`)
-- [x] 20. `feat(web): document detail page with metadata, warnings, timeline and topic editor`
+- [x] 20. `feat(web): document detail page with metadata, warnings, timeline and topic editor` (`fb05340`)
 
 ## Phase 3: Learn mode
-- [ ] 21. `feat(llm): provider abstraction with Anthropic, OpenAI and Ollama adapters and usage tracking`
+- [x] 21. `feat(llm): provider abstraction with Anthropic, OpenAI and Ollama adapters and usage tracking`
 - [ ] 22. `feat(rag): hybrid retrieval with ownership filters, RRF and evidence threshold`
 - [ ] 23. `feat(api): chat sessions with streamed grounded answers and validated citations`
 - [ ] 24. `feat(web): source viewer drawer/sheet with PDF page jump and excerpt highlight`

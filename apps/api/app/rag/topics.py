@@ -10,11 +10,11 @@ from pydantic import BaseModel, Field
 from app.core.config import Settings
 from app.core.ids import uuid7
 from app.core.logging import get_logger
+from app.llm import LLMGateway, has_llm_credentials
 from app.rag.chunking import TextChunk
 from app.rag.embeddings import Embedder, embed_texts_async
 from app.rag.normalize import NormalizedPage
-from app.rag.prompts.topics import TOPIC_OUTLINE_V1_SYSTEM
-from app.rag.topic_llm import generate_fast_structured_json, has_llm_credentials
+from app.rag.prompts.topics import TOPIC_OUTLINE_V1_SYSTEM, TOPIC_OUTLINE_V1_VERSION
 
 logger = get_logger(__name__)
 
@@ -139,6 +139,7 @@ async def extract_topics_and_assign_chunks(
     *,
     settings: Settings,
     embedder: Embedder,
+    user_id: uuid.UUID,
     document_title: str,
     pages: list[NormalizedPage],
     chunks: list[TextChunk],
@@ -165,11 +166,17 @@ async def extract_topics_and_assign_chunks(
     outline_items: list[TopicOutlineItem]
     if has_llm_credentials(settings):
         try:
-            response = await generate_fast_structured_json(
-                settings,
-                system_prompt=TOPIC_OUTLINE_V1_SYSTEM,
+            gateway = LLMGateway(settings=settings)
+            response, _ = await gateway.complete_structured(
+                user_id=user_id,
+                purpose="topic_outline",
+                prompt_version=TOPIC_OUTLINE_V1_VERSION,
+                tier="fast",
+                system=TOPIC_OUTLINE_V1_SYSTEM,
                 user_prompt=user_prompt,
                 response_model=TopicOutlineResponse,
+                temperature=0.1,
+                max_tokens=1800,
             )
             outline_items = response.topics
         except Exception as exc:

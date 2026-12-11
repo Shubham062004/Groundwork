@@ -7,6 +7,7 @@ from app.db.base import Base
 from app.models.chunk import Chunk
 from app.models.document import Document
 from app.models.document_page import DocumentPage
+from app.models.llm_call import LLMCall
 from app.models.password_reset_token import PasswordResetToken
 from app.models.processing_job import ProcessingJob
 from app.models.session import Session
@@ -18,6 +19,7 @@ __all__ = [
     "Chunk",
     "Document",
     "DocumentPage",
+    "LLMCall",
     "PasswordResetToken",
     "ProcessingJob",
     "Session",
