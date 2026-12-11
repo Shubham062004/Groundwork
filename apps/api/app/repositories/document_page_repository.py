@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.document import Document
 from app.models.document_page import DocumentPage
-from app.rag.extraction import ExtractedPage
+from app.rag.normalize import NormalizedPage
 from app.repositories.base import BaseRepository
 
 
@@ -20,7 +20,7 @@ class DocumentPageRepository(BaseRepository[DocumentPage]):
     async def replace_for_document(
         self,
         document_id: uuid.UUID,
-        pages: list[ExtractedPage],
+        pages: list[NormalizedPage],
     ) -> None:
         await self.session.execute(
             delete(DocumentPage).where(DocumentPage.document_id == document_id)

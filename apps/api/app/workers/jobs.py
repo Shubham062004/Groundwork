@@ -16,7 +16,9 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.session import session_scope
 from app.models.document import Document
+from app.rag.chunking import chunk_document_pages
 from app.rag.extraction import extract_pdf_pages
+from app.rag.normalize import normalize_document_pages
 from app.repositories.document_page_repository import DocumentPageRepository
 from app.repositories.processing_job_repository import ProcessingJobRepository
 from app.storage import get_storage
@@ -124,9 +126,17 @@ async def process_document(
         if extraction.ocr_page_count > 0:
             await _set_job_stage(job_id, stage="ocr", progress=40, metrics=metrics)
 
+        # 3. Normalize text & page-aware chunking
+        t_chunk = time.perf_counter()
+        await _set_job_stage(job_id, stage="chunking", progress=55, metrics=metrics)
+        normalized_pages = await asyncio.to_thread(normalize_document_pages, extraction.pages)
+        chunks = await asyncio.to_thread(chunk_document_pages, normalized_pages)
+        stage_seconds["chunking"] = round(time.perf_counter() - t_chunk, 3)
+        metrics["chunks"] = len(chunks)
+
         async with session_scope() as session:
             page_repo = DocumentPageRepository(session)
-            await page_repo.replace_for_document(document_id, extraction.pages)
+            await page_repo.replace_for_document(document_id, normalized_pages)
 
             doc_res = await session.execute(select(Document).where(Document.id == document_id))
             doc = doc_res.scalar_one_or_none()
