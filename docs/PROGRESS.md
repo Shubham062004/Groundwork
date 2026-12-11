@@ -7,8 +7,8 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 - [x] 2. `chore(infra): add dev docker compose for postgres+pgvector, redis, minio and mailpit` (`ee53a69`)
 - [x] 3. `feat(api): FastAPI app factory with settings, structured logging, request IDs, error handling and health check` (`5f8e214`)
 - [x] 4. `feat(api): async SQLAlchemy setup, base models and Alembic baseline migration` (`0298705`)
-- [x] 5. `feat(web): Vite React TS scaffold with Tailwind, shadcn/ui, design tokens, fonts and theme switching`
-- [ ] 6. `feat(web): app shell with router, responsive sidebar/bottom nav, layouts, API client and query provider`
+- [x] 5. `feat(web): Vite React TS scaffold with Tailwind, shadcn/ui, design tokens, fonts and theme switching` (`e5791d2`)
+- [x] 6. `feat(web): app shell with router, responsive sidebar/bottom nav, layouts, API client and query provider`
 
 ## Phase 1: Accounts
 - [ ] 7. `feat(api): users and sessions with Argon2id, cookie sessions, CSRF and auth routes`

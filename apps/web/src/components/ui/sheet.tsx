@@ -26,7 +26,7 @@ export const SheetContent = React.forwardRef<
   SheetContentProps
 >(({ side = "right", className, children, ...props }, ref) => (
   <RadixDialog.Portal>
-    <RadixDialog.Overlay className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs" />
+    <RadixDialog.Overlay className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm" />
     <RadixDialog.Content
       ref={ref}
       className={cn(
