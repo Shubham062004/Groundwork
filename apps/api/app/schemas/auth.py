@@ -80,3 +80,27 @@ class AuditEventResponse(BaseModel):
     entity_type: str
     entity_id: uuid.UUID | None
     created_at: datetime
+
+
+class UsageByPurposeItem(BaseModel):
+    purpose: str
+    calls: int
+    input_tokens: int
+    output_tokens: int
+    total_tokens: int
+    estimated_cost_usd: float
+    avg_latency_ms: int
+
+
+class UserUsageResponse(BaseModel):
+    period_start: datetime
+    period_end: datetime
+    token_limit: int
+    tokens_used: int
+    tokens_remaining: int | None
+    usage_percent: float
+    input_tokens: int
+    output_tokens: int
+    estimated_cost_usd: float
+    call_count: int
+    by_purpose: list[UsageByPurposeItem]

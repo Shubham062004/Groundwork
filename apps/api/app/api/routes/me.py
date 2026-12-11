@@ -11,6 +11,7 @@ from app.core.config import Settings, get_settings
 from app.core.deps import AuthContext, get_auth_context, get_current_user, get_db, require_csrf
 from app.models.user import User
 from app.repositories.audit_repository import AuditRepository
+from app.repositories.llm_call_repository import LLMCallRepository
 from app.schemas.auth import (
     AuditEventResponse,
     ChangePasswordRequest,
@@ -18,7 +19,9 @@ from app.schemas.auth import (
     SessionInfoResponse,
     UpdateProfileRequest,
     UserResponse,
+    UserUsageResponse,
 )
+from app.llm import LLMGateway
 from app.services.account_service import AccountService
 from app.services.auth_service import AuthService
 from app.storage import get_storage
@@ -116,6 +119,37 @@ async def list_audit_events(
     """List recent security and workspace audit events for the current user."""
     events = await AuditRepository(db).list_for_user(user_id=user.id, limit=50)
     return [AuditEventResponse.model_validate(ev) for ev in events]
+
+
+@router.get("/usage", response_model=UserUsageResponse)
+async def get_usage_telemetry(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> UserUsageResponse:
+    """Return monthly LLM token budget consumption and cost telemetry for the user."""
+    month_start, month_end, _ = LLMGateway.current_month_window()
+    summary = await LLMCallRepository(db).get_user_usage_summary(
+        user_id=user.id,
+        since=month_start,
+    )
+    limit = settings.user_monthly_token_limit
+    used = int(summary["total_tokens"])
+    remaining = max(0, limit - used) if limit > 0 else None
+    usage_pct = round(min(100.0, (used / limit) * 100.0), 2) if limit > 0 else 0.0
+    return UserUsageResponse(
+        period_start=month_start,
+        period_end=month_end,
+        token_limit=limit,
+        tokens_used=used,
+        tokens_remaining=remaining,
+        usage_percent=usage_pct,
+        input_tokens=int(summary["input_tokens"]),
+        output_tokens=int(summary["output_tokens"]),
+        estimated_cost_usd=float(summary["estimated_cost_usd"]),
+        call_count=int(summary["call_count"]),
+        by_purpose=summary["by_purpose"],
+    )
 
 
 @router.get("/export")

@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.errors import BadRequestError, NotFoundError
+from app.core.errors import BadRequestError, NotFoundError, RateLimitError
 from app.core.logging import get_logger
 from app.db.session import session_scope
 from app.llm import LLMGateway, LLMMessage, LLMProviderError, has_llm_credentials
@@ -296,6 +296,11 @@ class ChatService:
         else:
             scoped_ids = list(chat.document_ids)
 
+        await LLMGateway(settings=self.settings).ensure_within_budget(
+            user_id=user_id,
+            purpose="chat_preflight",
+            record_violation=True,
+        )
         return chat, scoped_ids, cleaned_content
 
     async def stream_grounded_reply(
@@ -367,6 +372,9 @@ class ChatService:
                 candidate_query = rewrite_res.text.strip().strip('"').strip("'")
                 if candidate_query:
                     search_query = candidate_query
+            except RateLimitError as exc:
+                yield _sse_event("error", {"code": exc.code, "message": exc.message})
+                return
             except Exception as exc:
                 logger.warning("query_rewrite_failed_fallback", exc_type=type(exc).__name__)
 
@@ -484,15 +492,17 @@ class ChatService:
                 if stream_chunk.delta:
                     chunks_text.append(stream_chunk.delta)
                     yield _sse_event("token", {"delta": stream_chunk.delta})
-        except LLMProviderError as exc:
+        except (LLMProviderError, RateLimitError) as exc:
             logger.warning("chat_stream_llm_error", session_id=str(session_id), error=str(exc))
-            yield _sse_event("error", {"code": "LLM_UNAVAILABLE", "message": str(exc)})
+            err_code = exc.code if isinstance(exc, RateLimitError) else "LLM_UNAVAILABLE"
+            err_message = exc.message if isinstance(exc, RateLimitError) else str(exc)
+            yield _sse_event("error", {"code": err_code, "message": err_message})
             async with session_scope() as tx:
                 repo = ChatRepository(tx)
                 await repo.create_message(
                     session_id=session_id,
                     role="assistant",
-                    content="".join(chunks_text) or f"Generation failed: {exc}",
+                    content="".join(chunks_text) or f"Generation failed: {err_message}",
                     status="error",
                     model=model_used,
                     citations_json=[],

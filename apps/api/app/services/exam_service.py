@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.errors import BadRequestError, ConflictError, NotFoundError
 from app.core.logging import get_logger
+from app.llm import LLMGateway
 from app.models.document import Document
 from app.models.question import Question
 from app.models.question_source import QuestionSource
@@ -102,6 +103,11 @@ class ExamService:
             user_id=user_id,
             document_ids=payload.document_ids,
             topic_ids=payload.topic_ids,
+        )
+        await LLMGateway(settings=self.settings).ensure_within_budget(
+            user_id=user_id,
+            purpose="exam_preflight",
+            record_violation=True,
         )
 
         # Verify source chunk coverage up front via planner before enqueueing background job.
@@ -340,6 +346,12 @@ class ExamService:
         target_q = next((q for q in exam.questions if q.id == question_id), None)
         if target_q is None or target_q.status != "active":
             raise NotFoundError(code="QUESTION_NOT_FOUND", message="Active question not found")
+
+        await LLMGateway(settings=self.settings).ensure_within_budget(
+            user_id=user_id,
+            purpose="question_regenerate_preflight",
+            record_violation=True,
+        )
 
         doc_ids = [uuid.UUID(d) for d in exam.settings_json.get("document_ids", [])]
         topic_ids = [uuid.UUID(t) for t in exam.settings_json.get("topic_ids", [])]

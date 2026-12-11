@@ -74,6 +74,7 @@ class Settings(BaseSettings):
     openai_api_key: str | None = None
     ollama_base_url: str = "http://localhost:11434"
     llm_timeout_seconds: int = Field(default=60, ge=5, le=300)
+    user_monthly_token_limit: int = Field(default=1_000_000, ge=0, le=100_000_000)
     s3_endpoint_url: str | None = None
     s3_access_key_id: str | None = None
     s3_secret_access_key: str | None = None

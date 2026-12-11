@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from rapidfuzz import fuzz
 
 from app.core.config import Settings
+from app.core.errors import RateLimitError
 from app.core.logging import get_logger
 from app.llm import LLMGateway, has_llm_credentials
 from app.rag.embeddings import Embedder, embed_texts_async, get_embedder
@@ -201,6 +202,8 @@ async def _blind_verify_question(
             temperature=0.0,
             max_tokens=400,
         )
+    except RateLimitError:
+        raise
     except Exception as exc:
         logger.warning("mcq_blind_verify_error", exc_type=type(exc).__name__)
         return False, "verifier_error"
@@ -258,6 +261,8 @@ async def generate_verified_mcqs_batch(
                 max_tokens=3600,
             )
             by_slot = {q.slot_index: q for q in batch_res.questions}
+        except RateLimitError:
+            raise
         except Exception as exc:
             logger.warning("mcq_batch_generation_failed", exc_type=type(exc).__name__)
             for slot in batch:

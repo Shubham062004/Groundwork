@@ -5,11 +5,13 @@ import re
 import time
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Literal, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings, get_settings
+from app.core.errors import RateLimitError
 from app.db.session import session_scope
 from app.llm.anthropic import AnthropicProvider
 from app.llm.base import (
@@ -22,6 +24,7 @@ from app.llm.base import (
 )
 from app.llm.ollama import OllamaProvider
 from app.llm.openai import OpenAIProvider
+from app.llm.pricing import estimate_llm_cost_usd
 from app.repositories.llm_call_repository import LLMCallRepository
 
 ModelTier = Literal["quality", "fast"]
@@ -89,6 +92,67 @@ class LLMGateway:
             else self.settings.llm_model_fast
         )
 
+    @staticmethod
+    def current_month_window(now: datetime | None = None) -> tuple[datetime, datetime, int]:
+        """Return (month_start_utc, next_month_start_utc, seconds_until_reset)."""
+        ref = now or datetime.now(UTC)
+        month_start = ref.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        if month_start.month == 12:
+            next_reset = month_start.replace(year=month_start.year + 1, month=1)
+        else:
+            next_reset = month_start.replace(month=month_start.month + 1)
+        retry_after = max(60, int((next_reset - ref).total_seconds()))
+        return month_start, next_reset, retry_after
+
+    async def ensure_within_budget(
+        self,
+        *,
+        user_id: uuid.UUID,
+        purpose: str = "preflight",
+        record_violation: bool = True,
+    ) -> None:
+        """Raise 429 TOKEN_BUDGET_EXCEEDED if the user's monthly token cap is exhausted."""
+        limit = self.settings.user_monthly_token_limit
+        if limit <= 0:
+            return
+
+        month_start, next_reset, retry_after = self.current_month_window()
+        async with session_scope() as session:
+            repo = LLMCallRepository(session)
+            in_tokens, out_tokens = await repo.sum_user_tokens_since(
+                user_id=user_id,
+                since=month_start,
+            )
+            used_tokens = in_tokens + out_tokens
+            if used_tokens >= limit:
+                if record_violation:
+                    await repo.create_record(
+                        user_id=user_id,
+                        purpose=purpose,
+                        provider=self.settings.llm_provider,
+                        model=self.resolve_model("quality"),
+                        prompt_version="budget_guard",
+                        input_tokens=0,
+                        output_tokens=0,
+                        estimated_cost_usd=0.0,
+                        latency_ms=0,
+                        status="rate_limited",
+                        error=f"Monthly token limit {limit} reached ({used_tokens} used)",
+                    )
+                raise RateLimitError(
+                    code="TOKEN_BUDGET_EXCEEDED",
+                    message=(
+                        f"Monthly AI token budget of {limit:,} tokens has been reached "
+                        f"({used_tokens:,} used). Quota resets on {next_reset.date().isoformat()}."
+                    ),
+                    retry_after_seconds=retry_after,
+                    details={
+                        "token_limit": limit,
+                        "tokens_used": used_tokens,
+                        "resets_at": next_reset.isoformat(),
+                    },
+                )
+
     async def _record_call(
         self,
         *,
@@ -102,6 +166,12 @@ class LLMGateway:
         status: str,
         error: str | None = None,
     ) -> None:
+        estimated_cost = estimate_llm_cost_usd(
+            provider=self.settings.llm_provider,
+            model=model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        )
         async with session_scope() as session:
             repo = LLMCallRepository(session)
             await repo.create_record(
@@ -112,6 +182,7 @@ class LLMGateway:
                 prompt_version=prompt_version,
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
+                estimated_cost_usd=estimated_cost,
                 latency_ms=latency_ms,
                 status=status,
                 error=error,
@@ -131,6 +202,7 @@ class LLMGateway:
         json_mode: bool = False,
     ) -> LLMTextResult:
         """Execute a tracked non-streaming LLM completion and record telemetry in llm_calls."""
+        await self.ensure_within_budget(user_id=user_id, purpose=purpose, record_violation=True)
         model = self.resolve_model(tier)
         started = time.perf_counter()
         try:
@@ -248,6 +320,7 @@ class LLMGateway:
         max_tokens: int = 2048,
     ) -> AsyncIterator[LLMStreamChunk]:
         """Stream text chunks while recording final token usage and latency in llm_calls."""
+        await self.ensure_within_budget(user_id=user_id, purpose=purpose, record_violation=True)
         model = self.resolve_model(tier)
         started = time.perf_counter()
         usage = LLMUsage()
