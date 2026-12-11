@@ -59,6 +59,12 @@ class Settings(BaseSettings):
     ocr_page_timeout_seconds: int = Field(default=30, ge=5, le=180)
     ocr_low_confidence_threshold: float = Field(default=60.0, ge=0.0, le=100.0)
     tesseract_cmd: str | None = None
+
+    # Embeddings & retrieval
+    embedding_model_name: str = "BAAI/bge-small-en-v1.5"
+    embedding_dim: int = Field(default=384, ge=64, le=4096)
+    embedding_batch_size: int = Field(default=32, ge=1, le=256)
+    retrieval_min_similarity: float = Field(default=0.35, ge=0.0, le=1.0)
     s3_endpoint_url: str | None = None
     s3_access_key_id: str | None = None
     s3_secret_access_key: str | None = None

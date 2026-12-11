@@ -17,8 +17,10 @@ from app.core.logging import get_logger
 from app.db.session import session_scope
 from app.models.document import Document
 from app.rag.chunking import chunk_document_pages
+from app.rag.embeddings import embed_texts_async, get_embedder
 from app.rag.extraction import extract_pdf_pages
 from app.rag.normalize import normalize_document_pages
+from app.rag.vector_store import PgVectorStore
 from app.repositories.document_page_repository import DocumentPageRepository
 from app.repositories.processing_job_repository import ProcessingJobRepository
 from app.storage import get_storage
@@ -87,6 +89,7 @@ async def process_document(
         doc.ocr_warning = None
         await job_repo.mark_running(job)
         storage_key = doc.storage_key
+        user_id = doc.user_id
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="gw_ingest_"))
     tmp_path = tmp_dir / "document.pdf"
@@ -134,9 +137,29 @@ async def process_document(
         stage_seconds["chunking"] = round(time.perf_counter() - t_chunk, 3)
         metrics["chunks"] = len(chunks)
 
+        # 4. Generate normalized dense embeddings
+        t_embed = time.perf_counter()
+        await _set_job_stage(job_id, stage="embedding", progress=70, metrics=metrics)
+        embedder = get_embedder(settings)
+        embeddings = await embed_texts_async(embedder, [chunk.text for chunk in chunks])
+        stage_seconds["embedding"] = round(time.perf_counter() - t_embed, 3)
+        metrics["embedding_model"] = embedder.model_name
+
+        # 5. Atomic indexing of pages + chunks/vectors
+        t_index = time.perf_counter()
+        await _set_job_stage(job_id, stage="indexing", progress=90, metrics=metrics)
         async with session_scope() as session:
             page_repo = DocumentPageRepository(session)
             await page_repo.replace_for_document(document_id, normalized_pages)
+
+            vector_store = PgVectorStore(session)
+            await vector_store.replace_document_chunks(
+                document_id=document_id,
+                user_id=user_id,
+                chunks=chunks,
+                embeddings=embeddings,
+                embedding_model=embedder.model_name,
+            )
 
             doc_res = await session.execute(select(Document).where(Document.id == document_id))
             doc = doc_res.scalar_one_or_none()
@@ -148,6 +171,7 @@ async def process_document(
                 doc.ocr_warning = extraction.ocr_warning
                 doc.status = "ready"
             if job is not None:
+                stage_seconds["indexing"] = round(time.perf_counter() - t_index, 3)
                 await job_repo.mark_completed(job, metrics_json=metrics)
 
         logger.info(
