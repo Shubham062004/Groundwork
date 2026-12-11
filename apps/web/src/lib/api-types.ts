@@ -65,6 +65,49 @@ export interface ProcessingJobResponse {
   updated_at: string;
 }
 
+export interface ChatCitation {
+  source_label: string;
+  chunk_id: string;
+  document_id: string;
+  document_title: string;
+  page_start: number;
+  page_end: number;
+  excerpt: string;
+  extraction_method: string;
+}
+
+export interface ChatMessageResponse {
+  id: string;
+  session_id: string;
+  role: "user" | "assistant";
+  content: string;
+  status: "streaming" | "completed" | "insufficient_evidence" | "error";
+  model: string | null;
+  citations_json: ChatCitation[] | null;
+  retrieval_json: Record<string, unknown> | null;
+  prompt_version: string | null;
+  created_at: string;
+}
+
+export interface ChatSessionResponse {
+  id: string;
+  title: string;
+  document_ids: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatSessionListResponse {
+  items: ChatSessionResponse[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
+export interface ChatSessionDetailResponse extends ChatSessionResponse {
+  messages: ChatMessageResponse[];
+  suggested_questions: string[];
+}
+
 export interface DocumentResponse {
   id: string;
   title: string;
@@ -124,4 +167,47 @@ export interface TopicResponse {
   chunk_count: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface ChatCitation {
+  source_label: string;
+  chunk_id: string;
+  document_id: string;
+  document_title: string;
+  page_start: number;
+  page_end: number;
+  excerpt: string;
+  extraction_method: string;
+}
+
+export interface ChatMessageResponse {
+  id: string;
+  session_id: string;
+  role: "user" | "assistant";
+  content: string;
+  status: "streaming" | "completed" | "insufficient_evidence" | "error";
+  model: string | null;
+  citations_json: ChatCitation[] | null;
+  retrieval_json: Record<string, unknown> | null;
+  prompt_version: string | null;
+  created_at: string;
+}
+
+export interface ChatSessionResponse {
+  id: string;
+  title: string;
+  document_ids: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatSessionListResponse {
+  items: ChatSessionResponse[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
+export interface ChatSessionDetailResponse extends ChatSessionResponse {
+  messages: ChatMessageResponse[];
+  suggested_questions: string[];
 }

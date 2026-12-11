@@ -17,6 +17,7 @@ import { setUnauthorizedHandler } from "@/lib/api-client";
 const LazySectionPending = lazy(() => import("@/app/pages/SectionPendingPage"));
 const LazyDocumentsPage = lazy(() => import("@/features/documents/pages/DocumentsPage"));
 const LazyDocumentDetailPage = lazy(() => import("@/features/documents/pages/DocumentDetailPage"));
+const LazyChatPage = lazy(() => import("@/features/chat/pages/ChatPage"));
 
 function UnauthorizedRedirectBridge() {
   const navigate = useNavigate();
@@ -91,7 +92,11 @@ export function AppRouter() {
             />
             <Route
               path="/chat/:id"
-              element={<LazyFallback title="Study chat" description="Source-grounded Q&A" />}
+              element={
+                <Suspense fallback={<RouteLoading />}>
+                  <LazyChatPage />
+                </Suspense>
+              }
             />
             <Route
               path="/exams"
