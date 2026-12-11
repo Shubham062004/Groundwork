@@ -76,3 +76,77 @@ async def get_exam_status(
     """Poll exam generation progress and generation report."""
     service = ExamService(db, settings)
     return await service.get_exam_status(exam_id=exam_id, user_id=user.id)
+
+
+@router.delete(
+    "/{exam_id}/questions/{question_id}",
+    response_model=ExamDetailResponse,
+    dependencies=[Depends(require_csrf)],
+)
+async def remove_exam_question(
+    exam_id: uuid.UUID,
+    question_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ExamDetailResponse:
+    """Remove an active question while the exam is in draft preview."""
+    service = ExamService(db, settings)
+    return await service.remove_question(
+        exam_id=exam_id,
+        question_id=question_id,
+        user_id=user.id,
+    )
+
+
+@router.post(
+    "/{exam_id}/questions/{question_id}/regenerate",
+    response_model=ExamDetailResponse,
+    dependencies=[Depends(require_csrf)],
+)
+async def regenerate_exam_question(
+    exam_id: uuid.UUID,
+    question_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ExamDetailResponse:
+    """Regenerate a single draft question using a fresh chunk and blind verification."""
+    service = ExamService(db, settings)
+    return await service.regenerate_question(
+        exam_id=exam_id,
+        question_id=question_id,
+        user_id=user.id,
+    )
+
+
+@router.post(
+    "/{exam_id}/publish",
+    response_model=ExamDetailResponse,
+    dependencies=[Depends(require_csrf)],
+)
+async def publish_exam(
+    exam_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ExamDetailResponse:
+    """Freeze a draft exam into immutable published status and increment version."""
+    service = ExamService(db, settings)
+    return await service.publish_exam(exam_id=exam_id, user_id=user.id)
+
+
+@router.delete(
+    "/{exam_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_csrf)],
+)
+async def delete_exam(
+    exam_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> None:
+    """Delete an exam owned by the current user."""
+    service = ExamService(db, settings)
+    await service.delete_exam(exam_id=exam_id, user_id=user.id)

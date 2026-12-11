@@ -1,17 +1,22 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.errors import BadRequestError, NotFoundError
+from app.core.errors import BadRequestError, ConflictError, NotFoundError
 from app.core.logging import get_logger
 from app.models.document import Document
+from app.models.question import Question
+from app.models.question_source import QuestionSource
 from app.models.topic import Topic
-from app.rag.exam_planner import plan_exam_slots
+from app.rag.embeddings import embed_texts_async, get_embedder
+from app.rag.exam_planner import PlannedSlot, load_candidate_chunks, plan_exam_slots
+from app.rag.mcq_generator import generate_verified_mcqs_batch
 from app.repositories.exam_repository import ExamRepository
 from app.schemas.exam import (
     CreateExamRequest,
@@ -275,3 +280,217 @@ class ExamService:
         detail.question_count = len(question_dtos)
         detail.questions = question_dtos
         return detail
+
+    async def remove_question(
+        self,
+        *,
+        exam_id: uuid.UUID,
+        question_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> ExamDetailResponse:
+        found = await self.exams.get_question_for_user(
+            exam_id=exam_id,
+            question_id=question_id,
+            user_id=user_id,
+        )
+        if found is None:
+            raise NotFoundError(code="QUESTION_NOT_FOUND", message="Question not found")
+        exam, question = found
+
+        if exam.status != "draft":
+            raise ConflictError(
+                code="EXAM_IMMUTABLE",
+                message="Questions can only be removed while the exam is in draft status",
+            )
+        if question.status == "removed":
+            return await self.get_exam_detail(exam_id=exam_id, user_id=user_id)
+
+        active_count = await self.exams.count_active_questions(exam_id=exam.id)
+        if active_count <= 1:
+            raise BadRequestError(
+                code="CANNOT_REMOVE_LAST_QUESTION",
+                message="An exam must retain at least one active question",
+            )
+
+        question.status = "removed"
+        await self.db.commit()
+        return await self.get_exam_detail(exam_id=exam_id, user_id=user_id)
+
+    async def regenerate_question(
+        self,
+        *,
+        exam_id: uuid.UUID,
+        question_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> ExamDetailResponse:
+        exam = await self.exams.get_by_id_for_user(
+            exam_id=exam_id,
+            user_id=user_id,
+            include_questions=True,
+        )
+        if exam is None:
+            raise NotFoundError(code="EXAM_NOT_FOUND", message="Exam not found")
+        if exam.status != "draft":
+            raise ConflictError(
+                code="EXAM_IMMUTABLE",
+                message="Questions can only be regenerated while the exam is in draft status",
+            )
+
+        target_q = next((q for q in exam.questions if q.id == question_id), None)
+        if target_q is None or target_q.status != "active":
+            raise NotFoundError(code="QUESTION_NOT_FOUND", message="Active question not found")
+
+        doc_ids = [uuid.UUID(d) for d in exam.settings_json.get("document_ids", [])]
+        topic_ids = [uuid.UUID(t) for t in exam.settings_json.get("topic_ids", [])]
+        marks_per_question = float(exam.settings_json.get("marks_per_question", target_q.marks))
+
+        used_chunk_ids: set[uuid.UUID] = set()
+        other_prompts: list[str] = []
+        for q in exam.questions:
+            for src in q.sources:
+                if src.chunk_id is not None:
+                    used_chunk_ids.add(src.chunk_id)
+            if q.status == "active" and q.id != target_q.id:
+                other_prompts.append(q.prompt)
+
+        scoped_topics = [target_q.topic_id] if target_q.topic_id else (topic_ids or None)
+        candidates = await load_candidate_chunks(
+            self.db,
+            user_id=user_id,
+            document_ids=doc_ids,
+            topic_ids=scoped_topics,
+        )
+        if not candidates and target_q.topic_id is not None:
+            candidates = await load_candidate_chunks(
+                self.db,
+                user_id=user_id,
+                document_ids=doc_ids,
+                topic_ids=topic_ids or None,
+            )
+
+        fresh_candidates = [c for c in candidates if c.chunk_id not in used_chunk_ids]
+        pool = fresh_candidates or candidates
+        if not pool:
+            raise BadRequestError(
+                code="NO_SOURCE_CHUNKS",
+                message="No source passages are available to regenerate this question",
+            )
+
+        embedder = get_embedder(self.settings)
+        existing_embeddings = (
+            await embed_texts_async(embedder, other_prompts) if other_prompts else []
+        )
+
+        # Try up to 3 fresh chunks for this slot.
+        difficulty = target_q.difficulty if target_q.difficulty in {"easy", "medium", "hard"} else "medium"
+        accepted = []
+        for attempt_idx in range(min(3, len(pool))):
+            chosen_chunk = pool[attempt_idx]
+            slot = PlannedSlot(
+                slot_index=target_q.position,
+                topic_id=target_q.topic_id or chosen_chunk.topic_id,
+                topic_name=chosen_chunk.topic_name,
+                difficulty=difficulty,  # type: ignore[arg-type]
+                chunks=[chosen_chunk],
+            )
+            batch_ok, _, _ = await generate_verified_mcqs_batch(
+                settings=self.settings,
+                user_id=user_id,
+                exam_id=exam.id,
+                slots=[slot],
+                existing_prompt_embeddings=existing_embeddings,
+                embedder=embedder,
+            )
+            if batch_ok:
+                accepted = batch_ok
+                break
+
+        if not accepted:
+            raise BadRequestError(
+                code="REGENERATION_FAILED",
+                message="Could not verify a new replacement question for this slot; please try again",
+            )
+
+        replacement = accepted[0]
+        target_q.status = "removed"
+        new_q = Question(
+            exam_id=exam.id,
+            position=target_q.position,
+            type="mcq",
+            prompt=replacement.prompt,
+            options_json=replacement.options,
+            answer_key_json={"correct_key": replacement.correct_key},
+            explanation=replacement.explanation,
+            difficulty=replacement.difficulty,
+            topic_id=replacement.topic_id,
+            marks=marks_per_question,
+            status="active",
+            generator_model=replacement.generator_model,
+            prompt_version=replacement.prompt_version,
+            verifier_passed=replacement.verifier_passed,
+        )
+        new_sources = [
+            QuestionSource(
+                document_id=src.document_id,
+                chunk_id=src.chunk_id,
+                document_title_snapshot=src.document_title[:255],
+                page_start=src.page_start,
+                page_end=src.page_end,
+                supporting_quote=replacement.supporting_quote,
+            )
+            for src in replacement.sources
+        ]
+        await self.exams.add_question_with_sources(question=new_q, sources=new_sources)
+        exam.version = exam.version + 1
+        await self.db.commit()
+        return await self.get_exam_detail(exam_id=exam_id, user_id=user_id)
+
+    async def publish_exam(
+        self,
+        *,
+        exam_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> ExamDetailResponse:
+        exam = await self.exams.get_by_id_for_user(
+            exam_id=exam_id,
+            user_id=user_id,
+            include_questions=True,
+        )
+        if exam is None:
+            raise NotFoundError(code="EXAM_NOT_FOUND", message="Exam not found")
+        if exam.status == "published":
+            return await self.get_exam_detail(exam_id=exam_id, user_id=user_id)
+        if exam.status != "draft":
+            raise ConflictError(
+                code="EXAM_NOT_READY_TO_PUBLISH",
+                message=f"Cannot publish an exam in '{exam.status}' state",
+            )
+
+        active_questions = [q for q in exam.questions if q.status == "active"]
+        if not active_questions:
+            raise BadRequestError(
+                code="NO_ACTIVE_QUESTIONS",
+                message="An exam must contain at least one active question before publishing",
+            )
+
+        # Normalize contiguous 1-based positions when publishing.
+        for pos, question in enumerate(active_questions, start=1):
+            question.position = pos
+
+        exam.status = "published"
+        exam.version = exam.version + 1
+        exam.published_at = datetime.now(UTC)
+        await self.db.commit()
+        return await self.get_exam_detail(exam_id=exam_id, user_id=user_id)
+
+    async def delete_exam(
+        self,
+        *,
+        exam_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> None:
+        exam = await self.exams.get_by_id_for_user(exam_id=exam_id, user_id=user_id)
+        if exam is None:
+            raise NotFoundError(code="EXAM_NOT_FOUND", message="Exam not found")
+        await self.exams.delete_exam(exam)
+        await self.db.commit()
