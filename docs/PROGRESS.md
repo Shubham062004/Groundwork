@@ -49,8 +49,8 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 ## Phase 5: Adaptive learning
 - [x] 35. `feat(api): topic mastery computation and progress endpoints` (`16e114f`)
 - [x] 36. `feat(api): evidence-based recommendations and targeted practice exam generation` (`20cc9c3`)
-- [x] 37. `feat(web): progress page with mastery cards, trends and topic evidence detail`
-- [ ] 38. `feat(web): dashboard with continue-learning, next step and recent activity`
+- [x] 37. `feat(web): progress page with mastery cards, trends and topic evidence detail` (`3e809c0`)
+- [x] 38. `feat(web): dashboard with continue-learning, next step and recent activity`
 
 ## Phase 6: Account and production readiness
 - [ ] 39. `feat(api): account data export, account deletion and audit events`
