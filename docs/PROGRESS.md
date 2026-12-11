@@ -1,0 +1,61 @@
+# Groundwork Build Progress
+
+Checklist matching Section 20 of the build specification. Commit hashes are recorded as each subsequent feature lands (and for #44 in the release commit).
+
+## Phase 0: Foundation
+- [x] 1. `chore: initialize monorepo with tooling, Makefile, editorconfig and README skeleton`
+- [ ] 2. `chore(infra): add dev docker compose for postgres+pgvector, redis, minio and mailpit`
+- [ ] 3. `feat(api): FastAPI app factory with settings, structured logging, request IDs, error handling and health check`
+- [ ] 4. `feat(api): async SQLAlchemy setup, base models and Alembic baseline migration`
+- [ ] 5. `feat(web): Vite React TS scaffold with Tailwind, shadcn/ui, design tokens, fonts and theme switching`
+- [ ] 6. `feat(web): app shell with router, responsive sidebar/bottom nav, layouts, API client and query provider`
+
+## Phase 1: Accounts
+- [ ] 7. `feat(api): users and sessions with Argon2id, cookie sessions, CSRF and auth routes`
+- [ ] 8. `feat(api): Redis-backed rate limiting for auth and expensive endpoints`
+- [ ] 9. `feat(api): password reset flow with email sender abstraction`
+- [ ] 10. `feat(web): login, register, forgot/reset password pages and protected routes`
+
+## Phase 2: Documents and ingestion
+- [ ] 11. `feat(api): storage abstraction with local and S3-compatible backends`
+- [ ] 12. `feat(api): secure streaming PDF upload with validation and duplicate detection`
+- [ ] 13. `feat(worker): arq worker, processing job model and stage/progress tracking`
+- [ ] 14. `feat(rag): page-level PyMuPDF extraction with Tesseract OCR fallback`
+- [ ] 15. `feat(rag): text normalization and page-aware chunking`
+- [ ] 16. `feat(rag): embedding service and pgvector + full-text indexing`
+- [ ] 17. `feat(rag): automatic topic outline extraction and chunk-topic assignment`
+- [ ] 18. `feat(api): document list, detail, status, file streaming, retry, rename and delete`
+- [ ] 19. `feat(web): upload zone, live processing stepper and document library`
+- [ ] 20. `feat(web): document detail page with metadata, warnings, timeline and topic editor`
+
+## Phase 3: Learn mode
+- [ ] 21. `feat(llm): provider abstraction with Anthropic, OpenAI and Ollama adapters and usage tracking`
+- [ ] 22. `feat(rag): hybrid retrieval with ownership filters, RRF and evidence threshold`
+- [ ] 23. `feat(api): chat sessions with streamed grounded answers and validated citations`
+- [ ] 24. `feat(web): source viewer drawer/sheet with PDF page jump and excerpt highlight`
+- [ ] 25. `feat(web): chat interface with streaming, citation chips, scope selector and evidence states`
+- [ ] 26. `feat(web): home workspace combining upload, document status and learning actions`
+
+## Phase 4: Exams
+- [ ] 27. `feat(api): exam and question models with generation job planning`
+- [ ] 28. `feat(rag): MCQ generation with deterministic validation, blind verification and dedupe`
+- [ ] 29. `feat(api): exam preview, question removal/regeneration and immutable publishing`
+- [ ] 30. `feat(web): exam centre, creation wizard, generation progress and preview`
+- [ ] 31. `feat(api): attempts with server-authoritative timer, autosave and expiry handling`
+- [ ] 32. `feat(api): deterministic scoring and result endpoint with source snapshots`
+- [ ] 33. `feat(web): distraction-free exam attempt with palette, timer, autosave and keyboard shortcuts`
+- [ ] 34. `feat(web): result review with answer explanations, source viewer and topic breakdown`
+
+## Phase 5: Adaptive learning
+- [ ] 35. `feat(api): topic mastery computation and progress endpoints`
+- [ ] 36. `feat(api): evidence-based recommendations and targeted practice exam generation`
+- [ ] 37. `feat(web): progress page with mastery cards, trends and topic evidence detail`
+- [ ] 38. `feat(web): dashboard with continue-learning, next step and recent activity`
+
+## Phase 6: Account and production readiness
+- [ ] 39. `feat(api): account data export, account deletion and audit events`
+- [ ] 40. `feat(web): settings page for profile, password, sessions, theme and data controls`
+- [ ] 41. `feat(api): per-user LLM token budget and cost telemetry`
+- [ ] 42. `chore(deploy): production Dockerfiles, Caddy config, prod compose and backup script`
+- [ ] 43. `ci: lint, type-check and build workflow`
+- [ ] 44. `docs: README, architecture overview, ADRs, API reference and deployment guide`
