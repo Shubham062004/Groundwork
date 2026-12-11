@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import time
 import uuid
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -18,14 +19,20 @@ from app.db.session import session_scope
 from app.models.chunk import Chunk
 from app.models.document import Document
 from app.models.document_page import DocumentPage
+from app.models.exam import Exam
+from app.models.question import Question
+from app.models.question_source import QuestionSource
 from app.models.topic import Topic
 from app.rag.chunking import chunk_document_pages
 from app.rag.embeddings import embed_texts_async, get_embedder
+from app.rag.exam_planner import PlannedSlot, plan_exam_slots
 from app.rag.extraction import extract_pdf_pages
+from app.rag.mcq_generator import VerifiedMCQ, generate_verified_mcqs_batch
 from app.rag.normalize import normalize_document_pages
 from app.rag.topics import extract_topics_and_assign_chunks
 from app.rag.vector_store import PgVectorStore
 from app.repositories.document_page_repository import DocumentPageRepository
+from app.repositories.exam_repository import ExamRepository
 from app.repositories.processing_job_repository import ProcessingJobRepository
 from app.repositories.topic_repository import TopicRepository
 from app.storage import get_storage
@@ -264,3 +271,225 @@ async def delete_document_assets(
 
     logger.info("delete_document_assets_completed", document_id=document_id_str)
     return {"status": "deleted"}
+
+
+async def _update_exam_progress(
+    exam_id: uuid.UUID,
+    report: dict[str, Any],
+) -> None:
+    async with session_scope() as session:
+        res = await session.execute(select(Exam).where(Exam.id == exam_id))
+        exam = res.scalar_one_or_none()
+        if exam is not None:
+            exam.generation_report_json = report
+
+
+async def generate_exam(
+    ctx: dict[str, Any],
+    exam_id_str: str,
+    user_id_str: str,
+) -> dict[str, Any]:
+    """Generate, validate, dedupe, and blind-verify MCQs for an Exam in draft state."""
+    await record_worker_heartbeat(ctx)
+    settings = get_settings()
+    exam_id = uuid.UUID(exam_id_str)
+    user_id = uuid.UUID(user_id_str)
+
+    async with session_scope() as session:
+        res = await session.execute(
+            select(Exam).where(Exam.id == exam_id, Exam.user_id == user_id)
+        )
+        exam = res.scalar_one_or_none()
+        if exam is None:
+            return {"status": "not_found"}
+        exam_settings = dict(exam.settings_json)
+        exam_mode = exam.mode
+
+    doc_ids = [uuid.UUID(d) for d in exam_settings.get("document_ids", [])]
+    topic_ids = [uuid.UUID(t) for t in exam_settings.get("topic_ids", [])]
+    question_count = int(exam_settings.get("question_count", 10))
+    difficulty_mix = dict(exam_settings.get("difficulty_mix", {}))
+    marks_per_question = float(exam_settings.get("marks_per_question", 1.0))
+    raw_weights = exam_settings.get("topic_weights") or {}
+    topic_weights = (
+        {uuid.UUID(k): float(v) for k, v in raw_weights.items()}
+        if isinstance(raw_weights, dict) and raw_weights
+        else None
+    )
+    avoid_chunk_ids = {uuid.UUID(c) for c in exam_settings.get("avoid_chunk_ids", [])}
+
+    rejections: Counter[str] = Counter()
+    accepted_questions: list[VerifiedMCQ] = []
+    existing_prompt_embeddings: list[list[float]] = []
+    embedder = get_embedder(settings)
+
+    try:
+        async with session_scope() as session:
+            initial_slots = await plan_exam_slots(
+                session,
+                user_id=user_id,
+                document_ids=doc_ids,
+                topic_ids=topic_ids or None,
+                question_count=question_count,
+                difficulty_mix=difficulty_mix,
+                mode=exam_mode,
+                topic_weights=topic_weights,
+                avoid_chunk_ids=avoid_chunk_ids,
+            )
+
+        if not initial_slots:
+            raise ValueError("No candidate chunks found for selected documents/topics")
+
+        for slot in initial_slots:
+            for chunk in slot.chunks:
+                avoid_chunk_ids.add(chunk.chunk_id)
+
+        pending_slots: list[PlannedSlot] = initial_slots
+        rounds_run = 0
+
+        for round_idx in range(3):
+            if not pending_slots or len(accepted_questions) >= question_count:
+                break
+            rounds_run = round_idx + 1
+            stage_label = "generating" if round_idx == 0 else f"retrying_round_{round_idx}"
+
+            async def _on_progress(
+                batch_accepted: int,
+                batch_done: int,
+                *,
+                current_stage: str = stage_label,
+                current_round: int = rounds_run,
+            ) -> None:
+                total_done = min(question_count, len(accepted_questions) + batch_accepted)
+                progress_pct = min(95, 10 + int((total_done / max(1, question_count)) * 85))
+                await _update_exam_progress(
+                    exam_id,
+                    {
+                        "stage": current_stage,
+                        "progress": progress_pct,
+                        "requested": question_count,
+                        "accepted": total_done,
+                        "completed_slots": min(question_count, len(accepted_questions) + batch_done),
+                        "total_slots": question_count,
+                        "rounds_run": current_round,
+                        "rejected_by_reason": dict(rejections),
+                    },
+                )
+
+            batch_ok, failed_slots, batch_rejections = await generate_verified_mcqs_batch(
+                settings=settings,
+                user_id=user_id,
+                exam_id=exam_id,
+                slots=pending_slots,
+                existing_prompt_embeddings=existing_prompt_embeddings,
+                embedder=embedder,
+                on_slot_processed=_on_progress,
+            )
+            accepted_questions.extend(batch_ok)
+            rejections.update(batch_rejections)
+
+            remaining_needed = question_count - len(accepted_questions)
+            if remaining_needed <= 0 or round_idx == 2:
+                break
+
+            # Re-plan replacement slots using fresh chunks not yet used.
+            async with session_scope() as session:
+                replacement_slots = await plan_exam_slots(
+                    session,
+                    user_id=user_id,
+                    document_ids=doc_ids,
+                    topic_ids=topic_ids or None,
+                    question_count=remaining_needed,
+                    difficulty_mix=difficulty_mix,
+                    mode=exam_mode,
+                    topic_weights=topic_weights,
+                    avoid_chunk_ids=avoid_chunk_ids,
+                )
+            for slot in replacement_slots:
+                for chunk in slot.chunks:
+                    avoid_chunk_ids.add(chunk.chunk_id)
+            pending_slots = replacement_slots or failed_slots[:remaining_needed]
+
+        final_questions = accepted_questions[:question_count]
+        if not final_questions:
+            raise RuntimeError("No questions passed deterministic and blind verification")
+
+        final_report: dict[str, Any] = {
+            "stage": "done",
+            "progress": 100,
+            "requested": question_count,
+            "accepted": len(final_questions),
+            "completed_slots": len(final_questions),
+            "total_slots": question_count,
+            "rounds_run": rounds_run,
+            "rejected_by_reason": dict(rejections),
+        }
+
+        async with session_scope() as session:
+            exam_repo = ExamRepository(session)
+            res = await session.execute(
+                select(Exam).where(Exam.id == exam_id, Exam.user_id == user_id)
+            )
+            exam = res.scalar_one_or_none()
+            if exam is None:
+                return {"status": "not_found"}
+
+            await session.execute(delete(Question).where(Question.exam_id == exam.id))
+            for idx, item in enumerate(final_questions, start=1):
+                q = Question(
+                    exam_id=exam.id,
+                    position=idx,
+                    type="mcq",
+                    prompt=item.prompt,
+                    options_json=item.options,
+                    answer_key_json={"correct_key": item.correct_key},
+                    explanation=item.explanation,
+                    difficulty=item.difficulty,
+                    topic_id=item.topic_id,
+                    marks=marks_per_question,
+                    status="active",
+                    generator_model=item.generator_model,
+                    prompt_version=item.prompt_version,
+                    verifier_passed=item.verifier_passed,
+                )
+                sources = [
+                    QuestionSource(
+                        document_id=src.document_id,
+                        chunk_id=src.chunk_id,
+                        document_title_snapshot=src.document_title[:255],
+                        page_start=src.page_start,
+                        page_end=src.page_end,
+                        supporting_quote=item.supporting_quote,
+                    )
+                    for src in item.sources
+                ]
+                await exam_repo.add_question_with_sources(question=q, sources=sources)
+
+            exam.status = "draft"
+            exam.generation_report_json = final_report
+
+        logger.info(
+            "generate_exam_completed",
+            exam_id=exam_id_str,
+            requested=question_count,
+            accepted=len(final_questions),
+        )
+        return {"status": "draft", "accepted": len(final_questions)}
+    except Exception as exc:
+        logger.exception("generate_exam_failed", exam_id=exam_id_str, exc_type=type(exc).__name__)
+        async with session_scope() as session:
+            res = await session.execute(select(Exam).where(Exam.id == exam_id))
+            exam = res.scalar_one_or_none()
+            if exam is not None:
+                exam.status = "failed"
+                exam.generation_report_json = {
+                    "stage": "failed",
+                    "progress": 0,
+                    "requested": question_count,
+                    "accepted": len(accepted_questions),
+                    "completed_slots": len(accepted_questions),
+                    "total_slots": question_count,
+                    "rejected_by_reason": dict(rejections),
+                    "error": str(exc)[:500] or "Exam generation failed",
+                }
+        raise

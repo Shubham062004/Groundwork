@@ -9,6 +9,7 @@ from app.core.logging import configure_logging, get_logger
 from app.db.engine import dispose_engine
 from app.workers.jobs import (
     delete_document_assets,
+    generate_exam,
     heartbeat,
     process_document,
     record_worker_heartbeat,
@@ -35,7 +36,7 @@ async def on_shutdown(_ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     """arq WorkerSettings entrypoint referenced by `arq app.workers.settings.WorkerSettings`."""
 
-    functions = [process_document, delete_document_assets]
+    functions = [process_document, delete_document_assets, generate_exam]
     cron_jobs = [cron(heartbeat, second={0, 30})]
     on_startup = on_startup
     on_shutdown = on_shutdown

@@ -37,8 +37,8 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 - [x] 26. `feat(web): home workspace combining upload, document status and learning actions` (`b7e1910`)
 
 ## Phase 4: Exams
-- [x] 27. `feat(api): exam and question models with generation job planning`
-- [ ] 28. `feat(rag): MCQ generation with deterministic validation, blind verification and dedupe`
+- [x] 27. `feat(api): exam and question models with generation job planning` (`c8cb615`)
+- [x] 28. `feat(rag): MCQ generation with deterministic validation, blind verification and dedupe`
 - [ ] 29. `feat(api): exam preview, question removal/regeneration and immutable publishing`
 - [ ] 30. `feat(web): exam centre, creation wizard, generation progress and preview`
 - [ ] 31. `feat(api): attempts with server-authoritative timer, autosave and expiry handling`
