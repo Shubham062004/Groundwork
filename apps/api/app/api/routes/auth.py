@@ -157,40 +157,6 @@ async def logout(
 
 
 @router.post(
-    "/password/forgot",
-    response_model=MessageResponse,
-    dependencies=[Depends(rate_limit_by_ip(PASSWORD_RESET_RATE_LIMIT))],
-)
-async def forgot_password(
-    payload: ForgotPasswordRequest,
-    db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
-) -> MessageResponse:
-    """Initiate a password reset without revealing whether the email is registered."""
-    service = AuthService(db, settings)
-    await service.request_password_reset(email=payload.email)
-    return MessageResponse(
-        message="If an account with that email exists, a password reset link has been sent."
-    )
-
-
-@router.post(
-    "/password/reset",
-    response_model=MessageResponse,
-    dependencies=[Depends(rate_limit_by_ip(PASSWORD_RESET_RATE_LIMIT))],
-)
-async def reset_password(
-    payload: ResetPasswordRequest,
-    db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
-) -> MessageResponse:
-    """Reset the user's password using a valid single-use token."""
-    service = AuthService(db, settings)
-    await service.reset_password(raw_token=payload.token, new_password=payload.new_password)
-    return MessageResponse(message="Your password has been reset. You can now sign in.")
-
-
-@router.post(
     "/logout-all",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_csrf)],

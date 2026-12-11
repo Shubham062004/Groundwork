@@ -58,4 +58,4 @@ Checklist matching Section 20 of the build specification. Commit hashes are reco
 - [x] 41. `feat(api): per-user LLM token budget and cost telemetry` (`c8aab1f`)
 - [x] 42. `chore(deploy): production Dockerfiles, Caddy config, prod compose and backup script` (`237093c`)
 - [x] 43. `ci: lint, type-check and build workflow` (`a7a0e5c`)
-- [x] 44. `docs: README, architecture overview, ADRs, API reference and deployment guide`
+- [x] 44. `docs: README, architecture overview, ADRs, API reference and deployment guide` (`0a53bdc`)
