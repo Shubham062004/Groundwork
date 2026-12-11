@@ -29,7 +29,7 @@ from app.schemas.progress import (
     TopicMistakeResponse,
     TopicPassagePreview,
 )
-from app.services.mastery import recompute_user_topic_mastery
+from app.services.recommendation_service import sync_recommendations_for_user
 
 
 def _make_excerpt(text: str, max_chars: int = 320) -> str:
@@ -63,8 +63,12 @@ class ProgressService:
             .limit(1)
         )
         if has_attempt_res.scalar_one_or_none() is not None:
-            rows = await recompute_user_topic_mastery(self.db, user_id=user_id)
+            await sync_recommendations_for_user(self.db, user_id=user_id)
             await self.db.commit()
+            refreshed = await self.db.execute(
+                select(TopicMastery).where(TopicMastery.user_id == user_id)
+            )
+            rows = list(refreshed.scalars().all())
         return rows
 
     async def _compute_topic_accuracy_map(self, *, user_id: uuid.UUID) -> dict[uuid.UUID, float]:

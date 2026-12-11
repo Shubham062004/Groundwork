@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings, get_settings
 from app.core.deps import get_current_user, get_db
 from app.models.user import User
 from app.schemas.progress import (
@@ -13,6 +14,7 @@ from app.schemas.progress import (
     TopicMasteryItemResponse,
 )
 from app.services.progress_service import ProgressService
+from app.services.recommendation_service import RecommendationService
 
 router = APIRouter(prefix="/progress", tags=["progress"])
 
@@ -21,10 +23,22 @@ router = APIRouter(prefix="/progress", tags=["progress"])
 async def get_progress_overview(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> ProgressOverviewResponse:
     """Return dashboard metrics, score trend, single next step, and recent activity."""
+    rec_service = RecommendationService(db, settings)
+    active_recs = await rec_service.list_recommendations(user_id=user.id)
+    top_rec: tuple[uuid.UUID, str, str] | None = None
+    if active_recs:
+        top = active_recs[0]
+        top_rec = (
+            top.id,
+            top.topic_name,
+            f"Mastery is at {round(top.mastery * 100)}% across {top.n_questions} questions.",
+        )
+
     service = ProgressService(db)
-    return await service.get_overview(user_id=user.id)
+    return await service.get_overview(user_id=user.id, top_recommendation=top_rec)
 
 
 @router.get("/topics", response_model=list[TopicMasteryItemResponse])

@@ -17,6 +17,7 @@ from app.models.password_reset_token import PasswordResetToken
 from app.models.processing_job import ProcessingJob
 from app.models.question import Question
 from app.models.question_source import QuestionSource
+from app.models.recommendation import Recommendation
 from app.models.session import Session
 from app.models.topic import Topic
 from app.models.topic_mastery import TopicMastery
@@ -37,6 +38,7 @@ __all__ = [
     "ProcessingJob",
     "Question",
     "QuestionSource",
+    "Recommendation",
     "Session",
     "Topic",
     "TopicMastery",
