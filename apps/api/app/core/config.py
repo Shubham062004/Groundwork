@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_REPO_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables and root .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=(str(_REPO_ROOT_ENV), ".env"),
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    app_env: Literal["development", "test", "production"] = "development"
+    app_name: str = "Groundwork"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    api_host: str = "0.0.0.0"
+    api_port: int = Field(default=8000, ge=1, le=65535)
+    web_url: str = "http://localhost:5173"
+    cors_allowed_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+
+    # Required infrastructure connections (fail fast if absent)
+    database_url: str = Field(min_length=1)
+    redis_url: str = Field(min_length=1)
+
+    # Storage configuration (used by health check and Storage backend)
+    storage_backend: Literal["local", "s3"] = "local"
+    storage_local_path: str = "./storage"
+    s3_endpoint_url: str | None = None
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: str | None = None
+    s3_bucket_name: str = "groundwork"
+    s3_region: str = "us-east-1"
+
+    # Optional observability
+    sentry_dsn: str | None = None
+    health_worker_stale_seconds: int = Field(default=90, ge=5, le=3600)
+
+    @field_validator("cors_allowed_origins", mode="before")
+    @classmethod
+    def _parse_cors_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return []
+            if stripped.startswith("["):
+                return value
+            return [item.strip() for item in stripped.split(",") if item.strip()]
+        return value
+
+    @field_validator("sentry_dsn", "s3_endpoint_url", mode="before")
+    @classmethod
+    def _empty_str_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @property
+    def is_production(self) -> bool:
+        """Return True when running in production mode."""
+        return self.app_env == "production"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached validated Settings instance."""
+    return Settings()  # type: ignore[call-arg]
