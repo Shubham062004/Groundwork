@@ -108,6 +108,97 @@ export interface ChatSessionDetailResponse extends ChatSessionResponse {
   suggested_questions: string[];
 }
 
+export interface DifficultyMix {
+  easy: number;
+  medium: number;
+  hard: number;
+}
+
+export interface QuestionOption {
+  key: string;
+  text: string;
+}
+
+export interface QuestionSourceResponse {
+  id: string;
+  document_id: string | null;
+  chunk_id: string | null;
+  document_title: string;
+  document_available: boolean;
+  page_start: number;
+  page_end: number;
+  supporting_quote: string;
+}
+
+export interface ExamQuestionPublicResponse {
+  id: string;
+  exam_id: string;
+  position: number;
+  type: string;
+  prompt: string;
+  options: QuestionOption[];
+  difficulty: "easy" | "medium" | "hard";
+  topic_id: string | null;
+  topic_name: string | null;
+  marks: number;
+  status: string;
+  verifier_passed: boolean;
+  sources: QuestionSourceResponse[];
+}
+
+export interface ExamGenerationReport {
+  stage?: string;
+  progress?: number;
+  requested?: number;
+  accepted?: number;
+  completed_slots?: number;
+  total_slots?: number;
+  rounds_run?: number;
+  rejected_by_reason?: Record<string, number>;
+  error?: string;
+}
+
+export interface ExamResponse {
+  id: string;
+  title: string;
+  mode: "standard" | "practice";
+  settings_json: {
+    document_ids?: string[];
+    topic_ids?: string[];
+    question_count?: number;
+    difficulty_mix?: DifficultyMix;
+    duration_minutes?: number | null;
+    marks_per_question?: number;
+    negative_marking?: boolean;
+    recommendation_id?: string | null;
+  };
+  status: "generating" | "draft" | "published" | "failed";
+  generation_report_json: ExamGenerationReport | null;
+  version: number;
+  published_at: string | null;
+  question_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExamDetailResponse extends ExamResponse {
+  questions: ExamQuestionPublicResponse[];
+}
+
+export interface ExamStatusResponse {
+  id: string;
+  status: "generating" | "draft" | "published" | "failed";
+  version: number;
+  generation_report_json: ExamGenerationReport | null;
+  question_count: number;
+}
+
+export interface ExamListResponse {
+  items: ExamResponse[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
 export interface DocumentResponse {
   id: string;
   title: string;
@@ -210,4 +301,95 @@ export interface ChatSessionListResponse {
 export interface ChatSessionDetailResponse extends ChatSessionResponse {
   messages: ChatMessageResponse[];
   suggested_questions: string[];
+}
+
+export interface DifficultyMix {
+  easy: number;
+  medium: number;
+  hard: number;
+}
+
+export interface QuestionOption {
+  key: string;
+  text: string;
+}
+
+export interface QuestionSourceResponse {
+  id: string;
+  document_id: string | null;
+  chunk_id: string | null;
+  document_title: string;
+  document_available: boolean;
+  page_start: number;
+  page_end: number;
+  supporting_quote: string;
+}
+
+export interface ExamQuestionPublicResponse {
+  id: string;
+  exam_id: string;
+  position: number;
+  type: string;
+  prompt: string;
+  options: QuestionOption[];
+  difficulty: "easy" | "medium" | "hard";
+  topic_id: string | null;
+  topic_name: string | null;
+  marks: number;
+  status: string;
+  verifier_passed: boolean;
+  sources: QuestionSourceResponse[];
+}
+
+export interface ExamGenerationReport {
+  stage?: string;
+  progress?: number;
+  requested?: number;
+  accepted?: number;
+  completed_slots?: number;
+  total_slots?: number;
+  rounds_run?: number;
+  rejected_by_reason?: Record<string, number>;
+  error?: string;
+}
+
+export interface ExamResponse {
+  id: string;
+  title: string;
+  mode: "standard" | "practice";
+  settings_json: {
+    document_ids?: string[];
+    topic_ids?: string[];
+    question_count?: number;
+    difficulty_mix?: DifficultyMix;
+    duration_minutes?: number | null;
+    marks_per_question?: number;
+    negative_marking?: boolean;
+    recommendation_id?: string | null;
+  };
+  status: "generating" | "draft" | "published" | "failed";
+  generation_report_json: ExamGenerationReport | null;
+  version: number;
+  published_at: string | null;
+  question_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExamDetailResponse extends ExamResponse {
+  questions: ExamQuestionPublicResponse[];
+}
+
+export interface ExamStatusResponse {
+  id: string;
+  status: "generating" | "draft" | "published" | "failed";
+  version: number;
+  generation_report_json: ExamGenerationReport | null;
+  question_count: number;
+}
+
+export interface ExamListResponse {
+  items: ExamResponse[];
+  next_cursor: string | null;
+  has_more: boolean;
 }

@@ -18,6 +18,9 @@ const LazySectionPending = lazy(() => import("@/app/pages/SectionPendingPage"));
 const LazyDocumentsPage = lazy(() => import("@/features/documents/pages/DocumentsPage"));
 const LazyDocumentDetailPage = lazy(() => import("@/features/documents/pages/DocumentDetailPage"));
 const LazyChatPage = lazy(() => import("@/features/chat/pages/ChatPage"));
+const LazyExamsPage = lazy(() => import("@/features/exams/pages/ExamsPage"));
+const LazyExamNewPage = lazy(() => import("@/features/exams/pages/ExamNewPage"));
+const LazyExamDetailPage = lazy(() => import("@/features/exams/pages/ExamDetailPage"));
 
 function UnauthorizedRedirectBridge() {
   const navigate = useNavigate();
@@ -100,18 +103,26 @@ export function AppRouter() {
             />
             <Route
               path="/exams"
-              element={<LazyFallback title="Exams" description="Generated MCQ assessments" />}
+              element={
+                <Suspense fallback={<RouteLoading />}>
+                  <LazyExamsPage />
+                </Suspense>
+              }
             />
             <Route
               path="/exams/new"
               element={
-                <LazyFallback title="Create exam" description="Configure sources and topics" />
+                <Suspense fallback={<RouteLoading />}>
+                  <LazyExamNewPage />
+                </Suspense>
               }
             />
             <Route
               path="/exams/:id"
               element={
-                <LazyFallback title="Exam preview" description="Inspect and publish questions" />
+                <Suspense fallback={<RouteLoading />}>
+                  <LazyExamDetailPage />
+                </Suspense>
               }
             />
             <Route
