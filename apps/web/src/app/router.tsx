@@ -22,6 +22,7 @@ const LazyExamsPage = lazy(() => import("@/features/exams/pages/ExamsPage"));
 const LazyExamNewPage = lazy(() => import("@/features/exams/pages/ExamNewPage"));
 const LazyExamDetailPage = lazy(() => import("@/features/exams/pages/ExamDetailPage"));
 const LazyAttemptPage = lazy(() => import("@/features/attempts/pages/AttemptPage"));
+const LazyAttemptResultPage = lazy(() => import("@/features/results/pages/AttemptResultPage"));
 
 function UnauthorizedRedirectBridge() {
   const navigate = useNavigate();
@@ -132,7 +133,11 @@ export function AppRouter() {
             />
             <Route
               path="/attempts/:id/result"
-              element={<LazyFallback title="Exam results" description="Score and source review" />}
+              element={
+                <Suspense fallback={<RouteLoading />}>
+                  <LazyAttemptResultPage />
+                </Suspense>
+              }
             />
             <Route
               path="/progress"
