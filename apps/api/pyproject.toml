@@ -4,12 +4,15 @@ version = "0.1.0"
 description = "Groundwork source-grounded learning and examination platform API"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.14.0",
     "asyncpg>=0.30.0",
     "fastapi>=0.115.0",
+    "pgvector>=0.3.6",
     "pydantic>=2.9.0",
     "pydantic-settings>=2.6.0",
     "redis>=5.2.0",
     "sentry-sdk[fastapi]>=2.19.0",
+    "sqlalchemy[asyncio]>=2.0.36",
     "structlog>=24.4.0",
     "uvicorn[standard]>=0.32.0",
 ]
@@ -45,5 +48,5 @@ disallow_untyped_defs = true
 no_implicit_optional = true
 
 [[tool.mypy.overrides]]
-module = ["asyncpg.*"]
+module = ["asyncpg.*", "pgvector.*"]
 ignore_missing_imports = true

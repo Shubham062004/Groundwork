@@ -14,6 +14,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.ids import generate_request_id
 from app.core.logging import configure_logging, get_logger
+from app.db.engine import dispose_engine
 
 logger = get_logger(__name__)
 
@@ -41,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             environment=resolved_settings.app_env,
         )
         yield
+        await dispose_engine()
         logger.info("api_stopped")
 
     application = FastAPI(
