@@ -27,6 +27,7 @@ from app.core.security import (
 )
 from app.models.session import Session
 from app.models.user import User
+from app.repositories.audit_repository import AuditRepository
 from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.user_repository import UserRepository
@@ -50,6 +51,7 @@ class AuthService:
         self.users = UserRepository(session)
         self.sessions = SessionRepository(session)
         self.reset_tokens = PasswordResetRepository(session)
+        self.audits = AuditRepository(session)
         self.email_sender = email_sender or build_email_sender(settings)
 
     async def register(
@@ -80,6 +82,12 @@ class AuthService:
                 user_id=user.id,
                 user_agent=user_agent,
                 ip_address=ip_address,
+            )
+            await self.audits.record(
+                user_id=user.id,
+                event_type="account.registered",
+                entity_type="user",
+                entity_id=user.id,
             )
             await self.db.commit()
         except IntegrityError as exc:
@@ -127,6 +135,12 @@ class AuthService:
             user_agent=user_agent,
             ip_address=ip_address,
         )
+        await self.audits.record(
+            user_id=user.id,
+            event_type="account.login",
+            entity_type="user",
+            entity_id=user.id,
+        )
         await self.db.commit()
         return user, raw_token
 
@@ -155,6 +169,12 @@ class AuthService:
 
     async def logout_all(self, user_id: uuid.UUID) -> None:
         await self.sessions.delete_all_for_user(user_id)
+        await self.audits.record(
+            user_id=user_id,
+            event_type="account.logout_all",
+            entity_type="user",
+            entity_id=user_id,
+        )
         await self.db.commit()
 
     async def update_profile(self, *, user: User, name: str) -> User:
@@ -182,6 +202,12 @@ class AuthService:
         await self.sessions.delete_other_sessions_for_user(
             user_id=user.id,
             keep_session_id=current_session_id,
+        )
+        await self.audits.record(
+            user_id=user.id,
+            event_type="account.password_changed",
+            entity_type="user",
+            entity_id=user.id,
         )
         await self.db.commit()
 
@@ -250,6 +276,12 @@ class AuthService:
         await self.reset_tokens.invalidate_unused_for_user(record.user_id, now)
         await self.users.update_password_hash(record.user, hash_password(new_password))
         await self.sessions.delete_all_for_user(record.user_id)
+        await self.audits.record(
+            user_id=record.user_id,
+            event_type="account.password_reset",
+            entity_type="user",
+            entity_id=record.user_id,
+        )
         await self.db.commit()
 
     async def _issue_session(

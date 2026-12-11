@@ -66,3 +66,17 @@ class ResetPasswordRequest(BaseModel):
 
 class MessageResponse(BaseModel):
     message: str
+
+
+class DeleteAccountRequest(BaseModel):
+    password: str | None = Field(default=None, min_length=1, max_length=128)
+
+
+class AuditEventResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    event_type: str
+    entity_type: str
+    entity_id: uuid.UUID | None
+    created_at: datetime

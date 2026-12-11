@@ -17,6 +17,7 @@ from app.models.topic import Topic
 from app.rag.embeddings import embed_texts_async, get_embedder
 from app.rag.exam_planner import PlannedSlot, load_candidate_chunks, plan_exam_slots
 from app.rag.mcq_generator import generate_verified_mcqs_batch
+from app.repositories.audit_repository import AuditRepository
 from app.repositories.exam_repository import ExamRepository
 from app.schemas.exam import (
     CreateExamRequest,
@@ -480,6 +481,13 @@ class ExamService:
         exam.status = "published"
         exam.version = exam.version + 1
         exam.published_at = datetime.now(UTC)
+        await AuditRepository(self.db).record(
+            user_id=user_id,
+            event_type="exam.published",
+            entity_type="exam",
+            entity_id=exam.id,
+            metadata_json={"version": exam.version, "question_count": len(active_questions)},
+        )
         await self.db.commit()
         return await self.get_exam_detail(exam_id=exam_id, user_id=user_id)
 

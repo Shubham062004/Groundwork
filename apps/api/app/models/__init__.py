@@ -5,6 +5,7 @@ Import all ORM model modules here so Base.metadata registers every table for Ale
 
 from app.db.base import Base
 from app.models.attempt_answer import AttemptAnswer
+from app.models.audit_event import AuditEvent
 from app.models.chat_message import ChatMessage
 from app.models.chat_session import ChatSession
 from app.models.chunk import Chunk
@@ -25,6 +26,7 @@ from app.models.user import User
 
 __all__ = [
     "AttemptAnswer",
+    "AuditEvent",
     "Base",
     "ChatMessage",
     "ChatSession",

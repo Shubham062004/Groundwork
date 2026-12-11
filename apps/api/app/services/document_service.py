@@ -22,6 +22,7 @@ from app.core.logging import get_logger
 from app.models.document import Document
 from app.models.document_page import DocumentPage
 from app.models.processing_job import ProcessingJob
+from app.repositories.audit_repository import AuditRepository
 from app.repositories.document_page_repository import DocumentPageRepository
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.processing_job_repository import ProcessingJobRepository
@@ -105,6 +106,7 @@ class DocumentService:
         self.documents = DocumentRepository(session)
         self.jobs = ProcessingJobRepository(session)
         self.pages = DocumentPageRepository(session)
+        self.audits = AuditRepository(session)
 
     async def upload_pdf(
         self,
@@ -209,6 +211,13 @@ class DocumentService:
                     kind="ingest",
                     stage="validating",
                     progress=0,
+                )
+                await self.audits.record(
+                    user_id=user_id,
+                    event_type="document.uploaded",
+                    entity_type="document",
+                    entity_id=document.id,
+                    metadata_json={"page_count": page_count, "size_bytes": total_bytes},
                 )
                 await self.db.commit()
                 await self.db.refresh(document)
@@ -437,6 +446,12 @@ class DocumentService:
 
         storage_key = doc.storage_key
         await self.documents.mark_deleted(doc, datetime.now(UTC))
+        await self.audits.record(
+            user_id=user_id,
+            event_type="document.deleted",
+            entity_type="document",
+            entity_id=document_id,
+        )
         await self.db.commit()
 
         try:

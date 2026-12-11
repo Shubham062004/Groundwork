@@ -1,20 +1,27 @@
 from __future__ import annotations
 
+import json
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Body, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.routes.auth import _clear_auth_cookies
 from app.core.config import Settings, get_settings
 from app.core.deps import AuthContext, get_auth_context, get_current_user, get_db, require_csrf
 from app.models.user import User
+from app.repositories.audit_repository import AuditRepository
 from app.schemas.auth import (
+    AuditEventResponse,
     ChangePasswordRequest,
+    DeleteAccountRequest,
     SessionInfoResponse,
     UpdateProfileRequest,
     UserResponse,
 )
+from app.services.account_service import AccountService
 from app.services.auth_service import AuthService
+from app.storage import get_storage
 
 router = APIRouter(prefix="/me", tags=["account"])
 
@@ -99,3 +106,56 @@ async def revoke_session(
     """Revoke one active session owned by the current user."""
     service = AuthService(db, settings)
     await service.revoke_session(user_id=auth.user.id, session_id=session_id)
+
+
+@router.get("/audit-events", response_model=list[AuditEventResponse])
+async def list_audit_events(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[AuditEventResponse]:
+    """List recent security and workspace audit events for the current user."""
+    events = await AuditRepository(db).list_for_user(user_id=user.id, limit=50)
+    return [AuditEventResponse.model_validate(ev) for ev in events]
+
+
+@router.get("/export")
+async def export_account_data(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Export all user-owned data as a downloadable JSON archive."""
+    service = AccountService(db, get_storage(settings))
+    archive = await service.export_user_data(user=user)
+    payload = json.dumps(archive, indent=2, default=str)
+    return Response(
+        content=payload,
+        media_type="application/json",
+        headers={
+            "Content-Disposition": 'attachment; filename="groundwork-export.json"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.delete(
+    "",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_csrf)],
+)
+async def delete_account(
+    response: Response,
+    payload: DeleteAccountRequest | None = Body(default=None),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Hard-delete the authenticated account, all owned records, and stored PDF files."""
+    service = AccountService(db, get_storage(settings))
+    await service.delete_account(
+        user=user,
+        confirm_password=payload.password if payload else None,
+    )
+    _clear_auth_cookies(response, settings=settings)
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
