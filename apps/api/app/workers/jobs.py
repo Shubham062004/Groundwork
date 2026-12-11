@@ -9,13 +9,16 @@ from pathlib import Path
 from typing import Any
 
 import fitz
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.api.routes.health import WORKER_HEARTBEAT_KEY
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.session import session_scope
+from app.models.chunk import Chunk
 from app.models.document import Document
+from app.models.document_page import DocumentPage
+from app.models.topic import Topic
 from app.rag.chunking import chunk_document_pages
 from app.rag.embeddings import embed_texts_async, get_embedder
 from app.rag.extraction import extract_pdf_pages
@@ -230,3 +233,33 @@ async def process_document(
         raise
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+async def delete_document_assets(
+    ctx: dict[str, Any],
+    document_id_str: str,
+    user_id_str: str,
+    storage_key: str,
+) -> dict[str, str]:
+    """Delete stored PDF and hard-delete pages, chunks/vectors, and topics after soft-delete."""
+    await record_worker_heartbeat(ctx)
+    settings = get_settings()
+    storage = get_storage(settings)
+    document_id = uuid.UUID(document_id_str)
+    user_id = uuid.UUID(user_id_str)
+
+    await storage.delete(storage_key)
+
+    async with session_scope() as session:
+        await session.execute(
+            delete(Chunk).where(Chunk.document_id == document_id, Chunk.user_id == user_id)
+        )
+        await session.execute(
+            delete(DocumentPage).where(DocumentPage.document_id == document_id)
+        )
+        await session.execute(
+            delete(Topic).where(Topic.document_id == document_id, Topic.user_id == user_id)
+        )
+
+    logger.info("delete_document_assets_completed", document_id=document_id_str)
+    return {"status": "deleted"}

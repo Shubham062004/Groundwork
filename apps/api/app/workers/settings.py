@@ -7,7 +7,12 @@ from arq import cron
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
 from app.db.engine import dispose_engine
-from app.workers.jobs import heartbeat, process_document, record_worker_heartbeat
+from app.workers.jobs import (
+    delete_document_assets,
+    heartbeat,
+    process_document,
+    record_worker_heartbeat,
+)
 from app.workers.queue import get_arq_redis_settings
 
 logger = get_logger(__name__)
@@ -30,7 +35,7 @@ async def on_shutdown(_ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     """arq WorkerSettings entrypoint referenced by `arq app.workers.settings.WorkerSettings`."""
 
-    functions = [process_document]
+    functions = [process_document, delete_document_assets]
     cron_jobs = [cron(heartbeat, second={0, 30})]
     on_startup = on_startup
     on_shutdown = on_shutdown

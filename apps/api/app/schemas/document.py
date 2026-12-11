@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ProcessingJobResponse(BaseModel):
@@ -41,3 +41,41 @@ class DocumentResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     latest_job: ProcessingJobResponse | None = None
+
+
+class DocumentDetailResponse(DocumentResponse):
+    chunk_count: int = 0
+    topic_count: int = 0
+    jobs: list[ProcessingJobResponse] = Field(default_factory=list)
+
+
+class DocumentStatusResponse(BaseModel):
+    id: uuid.UUID
+    status: str
+    page_count: int
+    ocr_page_count: int
+    ocr_warning: str | None
+    error_code: str | None
+    error_message: str | None
+    latest_job: ProcessingJobResponse | None = None
+
+
+class DocumentListResponse(BaseModel):
+    items: list[DocumentResponse]
+    next_cursor: str | None = None
+    has_more: bool = False
+
+
+class DocumentRenameRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+
+
+class DocumentPageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    document_id: uuid.UUID
+    page_number: int
+    text: str
+    extraction_method: str
+    ocr_confidence: float | None
+    char_count: int

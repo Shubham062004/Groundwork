@@ -6,6 +6,8 @@ import os
 import re
 import tempfile
 import uuid
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import fitz
@@ -14,14 +16,23 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.errors import AppError, BadRequestError, ConflictError
+from app.core.errors import AppError, BadRequestError, ConflictError, NotFoundError
 from app.core.ids import uuid7
 from app.core.logging import get_logger
 from app.models.document import Document
+from app.models.document_page import DocumentPage
 from app.models.processing_job import ProcessingJob
+from app.repositories.document_page_repository import DocumentPageRepository
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.processing_job_repository import ProcessingJobRepository
-from app.storage import Storage
+from app.schemas.document import (
+    DocumentDetailResponse,
+    DocumentListResponse,
+    DocumentResponse,
+    DocumentStatusResponse,
+    ProcessingJobResponse,
+)
+from app.storage import Storage, StorageObjectNotFoundError
 from app.workers.queue import enqueue_job
 
 logger = get_logger(__name__)
@@ -85,7 +96,7 @@ def _inspect_pdf(path: Path, *, max_pages: int) -> int:
 
 
 class DocumentService:
-    """Service handling secure PDF ingestion, metadata operations, and deletion."""
+    """Service handling secure PDF ingestion, metadata operations, streaming, and deletion."""
 
     def __init__(self, session: AsyncSession, settings: Settings, storage: Storage) -> None:
         self.db = session
@@ -93,6 +104,7 @@ class DocumentService:
         self.storage = storage
         self.documents = DocumentRepository(session)
         self.jobs = ProcessingJobRepository(session)
+        self.pages = DocumentPageRepository(session)
 
     async def upload_pdf(
         self,
@@ -101,7 +113,7 @@ class DocumentService:
         upload: UploadFile,
         title: str | None = None,
     ) -> tuple[Document, ProcessingJob]:
-        """Stream, validate, deduplicate, and store an uploaded PDF."""
+        """Stream, validate, deduplicate, and store an uploaded PDF, then enqueue ingestion."""
         filename = _sanitize_filename(upload.filename)
         if Path(filename).suffix.lower() != ".pdf":
             raise AppError(
@@ -137,7 +149,9 @@ class DocumentService:
                         raise AppError(
                             status_code=413,
                             code="FILE_TOO_LARGE",
-                            message=f"PDF exceeds maximum upload size of {self.settings.max_upload_mb} MB",
+                            message=(
+                                f"PDF exceeds maximum upload size of {self.settings.max_upload_mb} MB"
+                            ),
                             details={"max_upload_mb": self.settings.max_upload_mb},
                         )
                     if len(header_prefix) < len(_PDF_MAGIC):
@@ -214,23 +228,227 @@ class DocumentService:
                     ) from exc
                 raise
 
-            try:
-                await enqueue_job("process_document", str(document.id), str(job.id))
-            except Exception as exc:
-                logger.error(
-                    "enqueue_process_document_failed",
-                    document_id=str(document.id),
-                    exc_type=type(exc).__name__,
-                )
-                document.status = "failed"
-                document.error_code = "QUEUE_UNAVAILABLE"
-                document.error_message = "Background processing queue is unavailable. Please retry."
-                await self.jobs.mark_failed(job, error="Failed to enqueue background job")
-                await self.db.commit()
-                await self.db.refresh(document)
-                await self.db.refresh(job)
-
+            await self._enqueue_ingest(document=document, job=job)
             return document, job
         finally:
             tmp_path.unlink(missing_ok=True)
             await upload.close()
+
+    async def _enqueue_ingest(self, *, document: Document, job: ProcessingJob) -> None:
+        try:
+            await enqueue_job("process_document", str(document.id), str(job.id))
+        except Exception as exc:
+            logger.error(
+                "enqueue_process_document_failed",
+                document_id=str(document.id),
+                exc_type=type(exc).__name__,
+            )
+            document.status = "failed"
+            document.error_code = "QUEUE_UNAVAILABLE"
+            document.error_message = "Background processing queue is unavailable. Please retry."
+            await self.jobs.mark_failed(job, error="Failed to enqueue background job")
+            await self.db.commit()
+            await self.db.refresh(document)
+            await self.db.refresh(job)
+
+    async def list_documents(
+        self,
+        *,
+        user_id: uuid.UUID,
+        cursor: str | None = None,
+        limit: int = 20,
+        status: str | None = None,
+    ) -> DocumentListResponse:
+        docs, next_cursor, has_more = await self.documents.list_for_user(
+            user_id=user_id,
+            cursor=cursor,
+            limit=limit,
+            status=status,
+        )
+        jobs_map = await self.documents.get_latest_ingest_jobs_map(
+            document_ids=[d.id for d in docs]
+        )
+        items: list[DocumentResponse] = []
+        for doc in docs:
+            dto = DocumentResponse.model_validate(doc)
+            job = jobs_map.get(doc.id)
+            dto.latest_job = ProcessingJobResponse.model_validate(job) if job else None
+            items.append(dto)
+        return DocumentListResponse(items=items, next_cursor=next_cursor, has_more=has_more)
+
+    async def get_document_detail(
+        self,
+        *,
+        document_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> DocumentDetailResponse:
+        doc = await self.documents.get_by_id_for_user(document_id, user_id)
+        if doc is None:
+            raise NotFoundError(code="DOCUMENT_NOT_FOUND", message="Document not found")
+
+        jobs = await self.jobs.list_for_document(document_id=document_id, user_id=user_id)
+        ingest_jobs = [j for j in jobs if j.kind == "ingest"]
+        chunk_count, topic_count = await self.documents.get_counts_for_document(
+            document_id=document_id,
+            user_id=user_id,
+        )
+        detail = DocumentDetailResponse.model_validate(doc)
+        detail.latest_job = (
+            ProcessingJobResponse.model_validate(ingest_jobs[0]) if ingest_jobs else None
+        )
+        detail.jobs = [ProcessingJobResponse.model_validate(j) for j in jobs]
+        detail.chunk_count = chunk_count
+        detail.topic_count = topic_count
+        return detail
+
+    async def get_document_status(
+        self,
+        *,
+        document_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> DocumentStatusResponse:
+        doc = await self.documents.get_by_id_for_user(document_id, user_id)
+        if doc is None:
+            raise NotFoundError(code="DOCUMENT_NOT_FOUND", message="Document not found")
+        latest_job = await self.jobs.get_latest_for_document(
+            document_id=document_id,
+            user_id=user_id,
+            kind="ingest",
+        )
+        return DocumentStatusResponse(
+            id=doc.id,
+            status=doc.status,
+            page_count=doc.page_count,
+            ocr_page_count=doc.ocr_page_count,
+            ocr_warning=doc.ocr_warning,
+            error_code=doc.error_code,
+            error_message=doc.error_message,
+            latest_job=ProcessingJobResponse.model_validate(latest_job) if latest_job else None,
+        )
+
+    async def get_document_for_streaming(
+        self,
+        *,
+        document_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> tuple[Document, AsyncIterator[bytes]]:
+        doc = await self.documents.get_by_id_for_user(document_id, user_id)
+        if doc is None:
+            raise NotFoundError(code="DOCUMENT_NOT_FOUND", message="Document not found")
+        if not await self.storage.exists(doc.storage_key):
+            raise NotFoundError(code="DOCUMENT_FILE_MISSING", message="Document PDF file missing")
+        try:
+            stream = self.storage.open_stream(doc.storage_key)
+        except StorageObjectNotFoundError as exc:
+            raise NotFoundError(
+                code="DOCUMENT_FILE_MISSING",
+                message="Document PDF file missing",
+            ) from exc
+        return doc, stream
+
+    async def get_document_page(
+        self,
+        *,
+        document_id: uuid.UUID,
+        user_id: uuid.UUID,
+        page_number: int,
+    ) -> DocumentPage:
+        doc = await self.documents.get_by_id_for_user(document_id, user_id)
+        if doc is None:
+            raise NotFoundError(code="DOCUMENT_NOT_FOUND", message="Document not found")
+        page = await self.pages.get_page_for_user(
+            document_id=document_id,
+            user_id=user_id,
+            page_number=page_number,
+        )
+        if page is None:
+            raise NotFoundError(code="PAGE_NOT_FOUND", message="Document page not found")
+        return page
+
+    async def retry_document(
+        self,
+        *,
+        document_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> DocumentResponse:
+        doc = await self.documents.get_by_id_for_user(document_id, user_id)
+        if doc is None:
+            raise NotFoundError(code="DOCUMENT_NOT_FOUND", message="Document not found")
+        if doc.status not in {"failed", "uploaded"}:
+            raise ConflictError(
+                code="DOCUMENT_NOT_RETRYABLE",
+                message=f"Cannot retry a document in '{doc.status}' state",
+            )
+
+        doc.status = "uploaded"
+        doc.error_code = None
+        doc.error_message = None
+        doc.ocr_warning = None
+        job = await self.jobs.create(
+            document_id=doc.id,
+            kind="ingest",
+            stage="validating",
+            progress=0,
+        )
+        await self.db.commit()
+        await self.db.refresh(doc)
+        await self.db.refresh(job)
+
+        await self._enqueue_ingest(document=doc, job=job)
+        response = DocumentResponse.model_validate(doc)
+        response.latest_job = ProcessingJobResponse.model_validate(job)
+        return response
+
+    async def rename_document(
+        self,
+        *,
+        document_id: uuid.UUID,
+        user_id: uuid.UUID,
+        title: str,
+    ) -> DocumentResponse:
+        doc = await self.documents.get_by_id_for_user(document_id, user_id)
+        if doc is None:
+            raise NotFoundError(code="DOCUMENT_NOT_FOUND", message="Document not found")
+        cleaned = " ".join(title.strip().split())
+        if not cleaned:
+            raise BadRequestError(code="INVALID_TITLE", message="Document title cannot be blank")
+
+        updated = await self.documents.rename(doc, title=cleaned)
+        latest_job = await self.jobs.get_latest_for_document(
+            document_id=document_id,
+            user_id=user_id,
+            kind="ingest",
+        )
+        await self.db.commit()
+        await self.db.refresh(updated)
+        response = DocumentResponse.model_validate(updated)
+        response.latest_job = ProcessingJobResponse.model_validate(latest_job) if latest_job else None
+        return response
+
+    async def delete_document(
+        self,
+        *,
+        document_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> None:
+        doc = await self.documents.get_by_id_for_user(document_id, user_id)
+        if doc is None:
+            raise NotFoundError(code="DOCUMENT_NOT_FOUND", message="Document not found")
+
+        storage_key = doc.storage_key
+        await self.documents.mark_deleted(doc, datetime.now(UTC))
+        await self.db.commit()
+
+        try:
+            await enqueue_job(
+                "delete_document_assets",
+                str(document_id),
+                str(user_id),
+                storage_key,
+            )
+        except Exception as exc:
+            logger.error(
+                "enqueue_delete_document_assets_failed",
+                document_id=str(document_id),
+                exc_type=type(exc).__name__,
+            )
