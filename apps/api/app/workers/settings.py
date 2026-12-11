@@ -9,6 +9,7 @@ from app.core.logging import configure_logging, get_logger
 from app.db.engine import dispose_engine
 from app.workers.jobs import (
     delete_document_assets,
+    finalize_overdue_attempts,
     generate_exam,
     heartbeat,
     process_document,
@@ -37,7 +38,10 @@ class WorkerSettings:
     """arq WorkerSettings entrypoint referenced by `arq app.workers.settings.WorkerSettings`."""
 
     functions = [process_document, delete_document_assets, generate_exam]
-    cron_jobs = [cron(heartbeat, second={0, 30})]
+    cron_jobs = [
+        cron(heartbeat, second={0, 30}),
+        cron(finalize_overdue_attempts, second={0}),
+    ]
     on_startup = on_startup
     on_shutdown = on_shutdown
     redis_settings = get_arq_redis_settings()

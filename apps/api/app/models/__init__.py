@@ -4,12 +4,14 @@ Import all ORM model modules here so Base.metadata registers every table for Ale
 """
 
 from app.db.base import Base
+from app.models.attempt_answer import AttemptAnswer
 from app.models.chat_message import ChatMessage
 from app.models.chat_session import ChatSession
 from app.models.chunk import Chunk
 from app.models.document import Document
 from app.models.document_page import DocumentPage
 from app.models.exam import Exam
+from app.models.exam_attempt import ExamAttempt
 from app.models.llm_call import LLMCall
 from app.models.password_reset_token import PasswordResetToken
 from app.models.processing_job import ProcessingJob
@@ -20,6 +22,7 @@ from app.models.topic import Topic
 from app.models.user import User
 
 __all__ = [
+    "AttemptAnswer",
     "Base",
     "ChatMessage",
     "ChatSession",
@@ -27,6 +30,7 @@ __all__ = [
     "Document",
     "DocumentPage",
     "Exam",
+    "ExamAttempt",
     "LLMCall",
     "PasswordResetToken",
     "ProcessingJob",

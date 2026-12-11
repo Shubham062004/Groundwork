@@ -6,11 +6,13 @@ import tempfile
 import time
 import uuid
 from collections import Counter
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import fitz
 from sqlalchemy import delete, select
+from sqlalchemy.orm import selectinload
 
 from app.api.routes.health import WORKER_HEARTBEAT_KEY
 from app.core.config import get_settings
@@ -20,6 +22,7 @@ from app.models.chunk import Chunk
 from app.models.document import Document
 from app.models.document_page import DocumentPage
 from app.models.exam import Exam
+from app.models.exam_attempt import ExamAttempt
 from app.models.question import Question
 from app.models.question_source import QuestionSource
 from app.models.topic import Topic
@@ -31,10 +34,12 @@ from app.rag.mcq_generator import VerifiedMCQ, generate_verified_mcqs_batch
 from app.rag.normalize import normalize_document_pages
 from app.rag.topics import extract_topics_and_assign_chunks
 from app.rag.vector_store import PgVectorStore
+from app.repositories.attempt_repository import AttemptRepository
 from app.repositories.document_page_repository import DocumentPageRepository
 from app.repositories.exam_repository import ExamRepository
 from app.repositories.processing_job_repository import ProcessingJobRepository
 from app.repositories.topic_repository import TopicRepository
+from app.services.attempt_service import DEADLINE_GRACE_SECONDS, score_attempt_deterministic
 from app.storage import get_storage
 
 logger = get_logger(__name__)
@@ -493,3 +498,43 @@ async def generate_exam(
                     "error": str(exc)[:500] or "Exam generation failed",
                 }
         raise
+
+
+async def finalize_overdue_attempts(ctx: dict[str, Any]) -> int:
+    """Cron job running every minute to finalize expired in-progress exam attempts."""
+    await record_worker_heartbeat(ctx)
+    now = datetime.now(UTC)
+    cutoff = now - timedelta(seconds=DEADLINE_GRACE_SECONDS)
+    finalized = 0
+
+    async with session_scope() as session:
+        repo = AttemptRepository(session)
+        overdue_ids = await repo.list_overdue_in_progress_ids(cutoff=cutoff)
+        if not overdue_ids:
+            return 0
+
+        res = await session.execute(
+            select(ExamAttempt)
+            .where(ExamAttempt.id.in_(overdue_ids), ExamAttempt.status == "in_progress")
+            .options(
+                selectinload(ExamAttempt.answers),
+                selectinload(ExamAttempt.exam)
+                .selectinload(Exam.questions)
+                .selectinload(Question.sources),
+            )
+        )
+        for attempt in res.scalars().all():
+            if attempt.deadline_at is not None and now > attempt.deadline_at + timedelta(
+                seconds=DEADLINE_GRACE_SECONDS
+            ):
+                score_attempt_deterministic(
+                    attempt=attempt,
+                    exam=attempt.exam,
+                    final_status="expired",
+                    finalized_at=attempt.deadline_at,
+                )
+                finalized += 1
+
+    if finalized > 0:
+        logger.info("finalize_overdue_attempts_completed", count=finalized)
+    return finalized
